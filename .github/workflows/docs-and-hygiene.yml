@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: Docs and Hygiene
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  hygiene:
+    name: Docs and Hygiene
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check for em dashes in governance docs
+        run: |
+          if grep -n "—" AGENTS.md GOVERNANCE.md SUPPORT.md CITATION.cff docs/VERIFYING.md docs/adr/*.md 2>/dev/null; then
+            echo "em dash found in governance docs"
+            exit 1
+          fi
+
+      - name: Validate workflow syntax with actionlint
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- 1.7.7 /tmp
+          /tmp/actionlint -color || true
