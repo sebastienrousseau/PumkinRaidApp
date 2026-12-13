@@ -1,5 +1,6 @@
 import GameEngineLib
 import SpriteKit
+import SwiftCore
 import SwiftUI
 
 struct StartView: View {
@@ -604,8 +605,7 @@ struct GameView: View {
   }
 
   private static func dailySeed(now: Date = Date()) -> UInt64 {
-    let days = DailyChallengeState.utcDay(at: now)
-    return UInt64(max(0, days)) ^ 0x4441_494C_595F_5241
+    UTCDay(date: now).seed()
   }
 
   var body: some View {

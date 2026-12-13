@@ -2,6 +2,7 @@ import Foundation
 import GameEngineLib
 import JavaScriptEventLoop
 import JavaScriptKit
+import SwiftCore
 
 private func markStartup(_ phase: String) {
   JSObject.global.document.documentElement.object?.dataset.object?.swiftPhase = .string(phase)
@@ -318,8 +319,7 @@ private final class BrowserGame {
   }
 
   private func dailySeed() -> UInt64 {
-    let days = Int(Date.now.timeIntervalSince1970 / 86_400)
-    return UInt64(max(0, days)) ^ 0x4441_494C_595F_5241
+    UTCDay(date: Date.now).seed()
   }
 
   private func saveBestScore(_ score: Int) {

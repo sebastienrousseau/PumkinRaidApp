@@ -10,6 +10,7 @@ let package = Package(
   ],
   dependencies: [
     .package(url: "https://github.com/sebastienrousseau/GameEngineLib.git", from: "0.4.2"),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", from: "0.0.1"),
     .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.56.1"),
   ],
   targets: [
@@ -17,6 +18,7 @@ let package = Package(
       name: "PumkinRaidWeb",
       dependencies: [
         .product(name: "GameEngineLib", package: "GameEngineLib"),
+        .product(name: "SwiftCore", package: "SwiftCore"),
         .product(name: "JavaScriptKit", package: "JavaScriptKit"),
         .product(name: "JavaScriptEventLoop", package: "JavaScriptKit"),
       ]

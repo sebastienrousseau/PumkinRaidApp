@@ -14,12 +14,16 @@ let package = Package(
     .executable(name: "PumkinRaidApp", targets: ["PumkinRaidApp"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/sebastienrousseau/GameEngineLib.git", from: "0.4.2")
+    .package(url: "https://github.com/sebastienrousseau/GameEngineLib.git", from: "0.4.2"),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", from: "0.0.1"),
   ],
   targets: [
     .executableTarget(
       name: "PumkinRaidApp",
-      dependencies: [.product(name: "GameEngineLib", package: "GameEngineLib")],
+      dependencies: [
+        .product(name: "GameEngineLib", package: "GameEngineLib"),
+        .product(name: "SwiftCore", package: "SwiftCore"),
+      ],
       resources: [.process("Resources")]
     ),
     .testTarget(
