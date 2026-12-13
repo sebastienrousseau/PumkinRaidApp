@@ -1,5 +1,6 @@
 import GameEngineLib
 import SpriteKit
+import SwiftCore
 import SwiftUI
 
 struct StartView: View {
@@ -365,8 +366,9 @@ struct ModeSelectionView: View {
     } label: {
       VStack(alignment: .leading, spacing: 12) {
         Image(systemName: symbol)
-          .font(.system(size: 28, weight: .bold))
+          .font(.title.bold())
           .foregroundStyle(.orange)
+          .accessibilityHidden(true)
         Text(title)
           .font(RaidTypography.cardTitle)
         Text(detail)
@@ -444,8 +446,9 @@ struct PlayerHubView: View {
   private var profile: some View {
     VStack(spacing: 16) {
       Image(systemName: "moon.circle.fill")
-        .font(.system(size: 64))
+        .font(.largeTitle)
         .foregroundStyle(.cyan)
+        .accessibilityHidden(true)
       Text("LEVEL \(model.progress.level)")
         .font(RaidTypography.screenTitle)
       ProgressView(value: Double(model.progress.experienceWithinLevel), total: 500)
@@ -511,8 +514,9 @@ struct PlayerHubView: View {
         } label: {
           VStack(spacing: 10) {
             Image(systemName: unlocked ? "sparkles" : "lock.fill")
-              .font(.system(size: 30, weight: .bold))
+              .font(.title.bold())
               .foregroundStyle(unlocked ? .cyan : .white.opacity(0.4))
+              .accessibilityHidden(true)
             Text(item.name).font(RaidTypography.sectionTitle)
             Text(
               equipped
@@ -604,14 +608,7 @@ struct GameView: View {
   }
 
   private static func dailySeed(now: Date = Date()) -> UInt64 {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-    let components = calendar.dateComponents([.year, .month, .day], from: now)
-    let value =
-      (components.year ?? 0) * 10_000
-      + (components.month ?? 0) * 100
-      + (components.day ?? 0)
-    return UInt64(max(0, value)) ^ 0x4441_494C_595F_5241
+    UTCDay(date: now).seed()
   }
 
   var body: some View {
@@ -656,8 +653,9 @@ struct GameView: View {
         Color.black.opacity(0.62).ignoresSafeArea()
         VStack(spacing: 16) {
           Image(systemName: "moon.zzz.fill")
-            .font(.system(size: 38, weight: .bold))
+            .font(.largeTitle.bold())
             .foregroundStyle(.orange)
+            .accessibilityHidden(true)
           Text("RAID PAUSED")
             .font(RaidTypography.screenTitle)
           Text("Your run is safe. Continue when you are ready.")

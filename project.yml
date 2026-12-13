@@ -16,7 +16,10 @@ settings:
 packages:
   GameEngineLib:
     url: https://github.com/sebastienrousseau/GameEngineLib.git
-    from: 0.4.2
+    from: 0.0.7
+  SwiftCore:
+    url: https://github.com/sebastienrousseau/SwiftCore.git
+    from: 0.0.4
 targetTemplates:
   PumkinRaidApplication:
     type: application
@@ -27,6 +30,7 @@ targetTemplates:
         buildPhase: resources
     dependencies:
       - package: GameEngineLib
+      - package: SwiftCore
     settings:
       base:
         PRODUCT_NAME: PumkinRaidApp

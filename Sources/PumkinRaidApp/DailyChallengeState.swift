@@ -1,4 +1,5 @@
 import Foundation
+import SwiftCore
 
 struct DailyChallengeState: Equatable, Codable {
   private(set) var lastCompletedDay: Int?
@@ -12,7 +13,7 @@ struct DailyChallengeState: Equatable, Codable {
   }
 
   static func utcDay(at date: Date = .now) -> Int {
-    Int(floor(date.timeIntervalSince1970 / 86_400))
+    UTCDay(date: date).rawValue
   }
 
   mutating func complete(day: Int, score: Int) -> Int {

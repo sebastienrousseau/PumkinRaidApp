@@ -38,9 +38,9 @@ enum RaidTypography {
   static let screenTitle = Font.custom("Creepsville", size: 48, relativeTo: .largeTitle)
   static let sectionTitle = Font.custom("GapstownAHBold", size: 28, relativeTo: .title2)
   static let cardTitle = Font.custom("GapstownAHBold", size: 27, relativeTo: .title2)
-  static let body = Font.system(size: 20, weight: .medium, design: .rounded)
-  static let support = Font.system(size: 18, weight: .semibold, design: .rounded)
-  static let caption = Font.system(size: 16, weight: .semibold, design: .rounded)
+  static let body = Font.system(.title3, design: .rounded).weight(.medium)
+  static let support = Font.system(.headline, design: .rounded)
+  static let caption = Font.system(.callout, design: .rounded).weight(.semibold)
   static let action = Font.custom("GapstownAHBold", size: 25, relativeTo: .title3)
 }
 

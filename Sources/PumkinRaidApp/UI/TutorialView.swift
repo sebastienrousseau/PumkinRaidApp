@@ -114,9 +114,10 @@ struct TutorialView: View {
           }
         } else {
           Image(systemName: "checkmark.seal.fill")
-            .font(.system(size: 78, weight: .bold))
+            .font(.largeTitle.bold())
             .foregroundStyle(.green)
-            .symbolEffect(.bounce, value: lesson)
+            .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: lesson)
+            .accessibilityHidden(true)
         }
 
         if lesson != .ready {
