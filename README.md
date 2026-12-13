@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Zlib -->
+<!-- SPDX-License-Identifier: Apache-2.0 OR MIT -->
 
 <h1 align="center">PumkinRaidApp</h1>
 
@@ -10,7 +10,8 @@
   <a href="https://github.com/sebastienrousseau/PumkinRaidApp/actions"><img src="https://img.shields.io/github/actions/workflow/status/sebastienrousseau/PumkinRaidApp/swift.yml?style=for-the-badge&logo=github" alt="Build" height="28" /></a>
   <a href="#platforms"><img src="https://img.shields.io/badge/platforms-iOS%20%7C%20iPadOS%20%7C%20tvOS%20%7C%20macOS%20%7C%20Web-blue.svg?style=for-the-badge" alt="Platforms" height="28" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/sebastienrousseau/PumkinRaidApp"><img src="https://img.shields.io/ossf-scorecard/github.com/sebastienrousseau/PumkinRaidApp?style=for-the-badge&label=OpenSSF%20Scorecard&logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
-  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-zlib-blue.svg?style=for-the-badge" alt="License: zlib" height="28" /></a>
+  <a href="https://www.bestpractices.dev/projects/18107"><img src="https://www.bestpractices.dev/projects/18107/badge" alt="OpenSSF Best Practices" height="28" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue.svg?style=for-the-badge" alt="License: Apache-2.0 OR MIT" height="28" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.0+-93450a.svg?style=for-the-badge&logo=swift" alt="Swift 6.0+" height="28" /></a>
 </p>
 
@@ -168,4 +169,4 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
 Copyright © 2026 <a href="https://sebastienrousseau.com/" rel="author">Sebastien Rousseau</a>. All rights reserved.
 
-Source code is released under the [zlib License](LICENSE.txt). Artwork, fonts, sound effects, and music bundled under `Sources/PumkinRaidApp/Resources` are subject to the terms documented in [Asset Provenance](docs/AssetProvenance.md) and [NOTICE.md](NOTICE.md).
+Source code is dual-licensed under the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT License](LICENSE-MIT), at your option. Artwork, fonts, sound effects, and music bundled under `Sources/PumkinRaidApp/Resources` are subject to the terms documented in [Asset Provenance](docs/AssetProvenance.md) and [NOTICE.md](NOTICE.md).
