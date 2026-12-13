@@ -604,14 +604,8 @@ struct GameView: View {
   }
 
   private static func dailySeed(now: Date = Date()) -> UInt64 {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-    let components = calendar.dateComponents([.year, .month, .day], from: now)
-    let value =
-      (components.year ?? 0) * 10_000
-      + (components.month ?? 0) * 100
-      + (components.day ?? 0)
-    return UInt64(max(0, value)) ^ 0x4441_494C_595F_5241
+    let days = DailyChallengeState.utcDay(at: now)
+    return UInt64(max(0, days)) ^ 0x4441_494C_595F_5241
   }
 
   var body: some View {

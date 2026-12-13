@@ -160,11 +160,15 @@ private final class BrowserGame {
   }
 
   private func scheduleFrame() {
-    frameClosure = JSClosure { [weak self] arguments in
-      self?.tick(timestamp: arguments.first?.number ?? 0)
-      return .undefined
+    if frameClosure == nil {
+      frameClosure = JSClosure { [weak self] arguments in
+        self?.tick(timestamp: arguments.first?.number ?? 0)
+        return .undefined
+      }
     }
-    _ = window.requestAnimationFrame!(frameClosure!)
+    if let closure = frameClosure {
+      _ = window.requestAnimationFrame?(closure)
+    }
   }
 
   private func tick(timestamp: Double) {

@@ -28,6 +28,14 @@ final class DailyChallengeStateTests: XCTestCase {
 
   func testUTCDayUsesWholeEpochDays() {
     XCTAssertEqual(DailyChallengeState.utcDay(at: Date(timeIntervalSince1970: 172_801)), 2)
+    XCTAssertEqual(
+      DailyChallengeState.utcDay(at: Date(timeIntervalSince1970: 0)),
+      0
+    )
+    XCTAssertEqual(
+      DailyChallengeState.utcDay(at: Date(timeIntervalSince1970: 86_399)),
+      0
+    )
   }
 
   func testInitialValuesAreSanitized() {
