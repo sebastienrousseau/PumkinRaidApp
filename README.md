@@ -82,14 +82,14 @@ This repository is a modern rewrite of the original cocos2d game, rebuilt from s
 ```text
 PumkinRaidApp/
 ├── .github/workflows/          Continuous integration
-├── Documentation/              Architecture, design, and web guides
+├── docs/              Architecture, design, and web guides
 ├── Platforms/Web/              Swift WebAssembly browser executable
 ├── Sources/PumkinRaidApp/      Apple app, renderer, input, audio, resources
 ├── Package.swift               Canonical Swift package
 └── project.yml                 Optional generated iOS Xcode project
 ```
 
-[`GameEngineLib`](https://github.com/sebastienrousseau/GameEngineLib) is a separate public package with no dependency on SpriteKit, SwiftUI, UIKit, or AppKit. See [Architecture](Documentation/Architecture.md).
+[`GameEngineLib`](https://github.com/sebastienrousseau/GameEngineLib) is a separate public package with no dependency on SpriteKit, SwiftUI, UIKit, or AppKit. See [Architecture](docs/Architecture.md).
 
 ---
 
@@ -156,10 +156,10 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
 ## Documentation
 
-- [Architecture Guide](Documentation/Architecture.md)
-- [Design System](Documentation/DesignSystem.md)
-- [Web Guide](Documentation/Web.md)
-- [Asset Provenance](Documentation/AssetProvenance.md)
+- [Architecture Guide](docs/Architecture.md)
+- [Design System](docs/DesignSystem.md)
+- [Web Guide](docs/Web.md)
+- [Asset Provenance](docs/AssetProvenance.md)
 - [Changelog](CHANGELOG.md)
 
 ---
@@ -168,4 +168,4 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
 Copyright © 2026 <a href="https://sebastienrousseau.com/" rel="author">Sebastien Rousseau</a>. All rights reserved.
 
-Source code is released under the [zlib License](LICENSE.txt). Artwork, fonts, sound effects, and music bundled under `Sources/PumkinRaidApp/Resources` are subject to the terms documented in [Asset Provenance](Documentation/AssetProvenance.md) and [NOTICE.md](NOTICE.md).
+Source code is released under the [zlib License](LICENSE.txt). Artwork, fonts, sound effects, and music bundled under `Sources/PumkinRaidApp/Resources` are subject to the terms documented in [Asset Provenance](docs/AssetProvenance.md) and [NOTICE.md](NOTICE.md).
