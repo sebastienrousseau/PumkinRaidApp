@@ -92,10 +92,14 @@ jobs:
           cache: npm
           cache-dependency-path: Platforms/Web/package-lock.json
       - name: Install official Swift WebAssembly SDK
-        run: >-
-          swift sdk install
-          https://download.swift.org/swift-6.4.0-release/wasm-sdk/swift-6.4.0-RELEASE/swift-6.4.0-RELEASE_wasm.artifactbundle.tar.gz
-          --checksum f07b7be3c586d92d7a07051fc6d303b87ebea67eadc40640ba59d5a8b79aa86d
+        run: |
+          SDK_URL="https://download.swift.org/swift-6.4.0-release/wasm-sdk/swift-6.4.0-RELEASE/swift-6.4.0-RELEASE_wasm.artifactbundle.tar.gz"
+          SDK_SHA="f07b7be3c586d92d7a07051fc6d303b87ebea67eadc40640ba59d5a8b79aa86d"
+          TMP_ARCHIVE="/tmp/swift-6.4.0-RELEASE_wasm.artifactbundle.tar.gz"
+          curl -fsSL "$SDK_URL" -o "$TMP_ARCHIVE"
+          echo "$SDK_SHA  $TMP_ARCHIVE" | sha256sum -c -
+          swift sdk install "$TMP_ARCHIVE"
+          rm -f "$TMP_ARCHIVE"
       - name: Install Wasm optimizer
         run: sudo apt-get update && sudo apt-get install -y binaryen
       - name: Build optimized HTML5 release

@@ -3,19 +3,15 @@
 PREFIX ?= /usr/local
 DESTDIR ?=
 
-.PHONY: all test install uninstall clean
+include Makefile
+
+.PHONY: all install uninstall
 
 all:
-	swift build -c release
-
-test:
-	swift test
+	$(SWIFT) build -c release
 
 install: all
 	@echo "No default binary install target configured for this Swift package; adjust PREFIX=$(PREFIX) DESTDIR=$(DESTDIR) as needed."
 
 uninstall:
 	@echo "Nothing to uninstall."
-
-clean:
-	swift package clean
