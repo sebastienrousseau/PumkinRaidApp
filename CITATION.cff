@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+cff-version: 1.2.0
+title: PumkinRaidApp
+message: >-
+  If you use this software in research or development, please cite it using
+  these metadata.
+type: software
+authors:
+  - given-names: Sebastien
+    family-names: Rousseau
+    email: sebastienrousseau@users.noreply.github.com
+repository-code: https://github.com/sebastienrousseau/PumkinRaidApp
+url: https://github.com/sebastienrousseau/PumkinRaidApp
+abstract: >-
+  Swift game application built on GameEngineLib.
+license: Apache-2.0 OR MIT

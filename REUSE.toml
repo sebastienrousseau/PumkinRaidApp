@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+version = 1
+
+[[annotations]]
+path = [
+  "AGENTS.md",
+  ".github/pull_request_template.md",
+  ".devcontainer/devcontainer.json",
+  "LICENSE",
+  "LICENSE-APACHE",
+  "LICENSE-MIT",
+  "LICENSE.txt",
+  "Package.resolved",
+  ".swift-version",
+  ".github/demo.gif",
+  "file.mp3",
+]
+SPDX-FileCopyrightText = "2026 Sebastien Rousseau"
+SPDX-License-Identifier = "Apache-2.0 OR MIT"
