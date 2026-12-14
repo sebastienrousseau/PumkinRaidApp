@@ -12,6 +12,7 @@ final class AudioManager {
   private var effectData: [String: Data] = [:]
   private var variationCounter = 0
   private var currentIntensity = -1
+  private var isFrenzyActive = false
 
   private init() {
     configureSession()
@@ -56,13 +57,30 @@ final class AudioManager {
     currentIntensity = bucket
     let amount = Float(bucket) / 4
     musicPlayer?.setVolume(0.72 + amount * 0.22, fadeDuration: 0.35)
-    musicPlayer?.rate = 0.96 + amount * 0.08
+    let baseRate: Float = isFrenzyActive ? 1.12 : (0.96 + amount * 0.08)
+    musicPlayer?.rate = baseRate
+  }
+
+  /// Ramps music tempo and energy while Frenzy mode is active.
+  func setFrenzy(_ active: Bool) {
+    guard isFrenzyActive != active else { return }
+    isFrenzyActive = active
+    musicPlayer?.rate = active ? 1.12 : 1.0
+    musicPlayer?.setVolume(active ? 0.96 : 0.82, fadeDuration: 0.25)
+  }
+
+  /// Plays a pitch-scaled chime as combos climb (pentatonic-inspired steps).
+  func playComboChime(combo: Int, enabled: Bool) {
+    let scaleRates: [Float] = [1.0, 1.12, 1.25, 1.33, 1.5, 1.68]
+    let index = min(scaleRates.count - 1, max(0, combo - 1))
+    play("ding", enabled: enabled, rateOverride: scaleRates[index])
   }
 
   func stopMusic() {
     musicPlayer?.stop()
     musicPlayer = nil
     currentIntensity = -1
+    isFrenzyActive = false
   }
 
   func stopAll() {
@@ -71,7 +89,7 @@ final class AudioManager {
     effectPlayers.removeAll(keepingCapacity: true)
   }
 
-  func play(_ name: String, enabled: Bool) {
+  func play(_ name: String, enabled: Bool, rateOverride: Float? = nil) {
     guard enabled else { return }
     do {
       let player: AVAudioPlayer
@@ -90,7 +108,7 @@ final class AudioManager {
       }
       variationCounter &+= 1
       player.enableRate = true
-      player.rate = [0.96, 1, 1.04][variationCounter % 3]
+      player.rate = rateOverride ?? [0.96, 1, 1.04][variationCounter % 3]
       player.volume = 0.94
       player.prepareToPlay()
       guard player.play() else {
