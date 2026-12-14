@@ -1,5 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 OR MIT -->
 
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="PumkinRaidApp logo" width="128" />
+</p>
+
 <h1 align="center">PumkinRaidApp</h1>
 
 <p align="center">
