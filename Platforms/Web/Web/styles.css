@@ -95,9 +95,7 @@ canvas {
   gap: 20px;
   padding: clamp(20px, 4vw, 48px);
   text-align: center;
-  background: radial-gradient(circle at 50% 34%, rgba(25, 58, 98, 0.42), rgba(6, 8, 18, 0.76) 68%);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: radial-gradient(circle at 50% 34%, rgba(25, 58, 98, 0.42), rgba(6, 8, 18, 0.78) 68%);
   transition: opacity 0.32s ease, transform 0.32s ease;
 }
 
