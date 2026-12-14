@@ -29,9 +29,14 @@ struct GameArtwork: View {
 
 enum RaidTheme {
   static let orange = Color(red: 1, green: 0.43, blue: 0.08)
-  static let amber = Color(red: 1, green: 0.76, blue: 0.22)
-  static let moon = Color(red: 0.73, green: 0.94, blue: 1)
-  static let ink = Color(red: 0.025, green: 0.035, blue: 0.10)
+  static let amber = Color(red: 1, green: 0.78, blue: 0.28)
+  static let moon = Color(red: 0.75, green: 0.94, blue: 1)
+  static let ink = Color(red: 0.03, green: 0.04, blue: 0.11)
+  static let surface = Color(red: 0.06, green: 0.075, blue: 0.17).opacity(0.62)
+  static let surfaceElevated = Color(red: 0.09, green: 0.11, blue: 0.24).opacity(0.72)
+  static let borderHighlight = Color.white.opacity(0.22)
+  static let textSecondary = Color.white.opacity(0.80)
+  static let textTertiary = Color.white.opacity(0.62)
 }
 
 enum RaidTypography {
@@ -169,17 +174,17 @@ struct RaidPrimaryButtonStyle: ButtonStyle {
       .foregroundStyle(.white)
       .lineLimit(1)
       .minimumScaleFactor(0.7)
-      .shadow(color: .black.opacity(0.9), radius: 2, y: 2)
-      .frame(minWidth: 180, minHeight: 72)
-      .padding(.horizontal, 72)
+      .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
+      .frame(minWidth: 168, minHeight: 60)
+      .padding(.horizontal, 44)
       .background(
         BundledImage(name: "raid-primary-button-v2")
           .scaledToFit()
-          .brightness(configuration.isPressed ? -0.16 : 0)
+          .brightness(configuration.isPressed ? -0.12 : 0)
       )
-      .scaleEffect(configuration.isPressed ? 0.96 : (isFocused ? 1.055 : 1))
-      .shadow(color: tint.opacity(isFocused ? 0.82 : 0.5), radius: isFocused ? 22 : 12, y: 6)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+      .scaleEffect(configuration.isPressed ? 0.97 : (isFocused ? 1.04 : 1))
+      .shadow(color: tint.opacity(isFocused ? 0.72 : 0.34), radius: isFocused ? 18 : 10, y: 5)
+      .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.2), value: configuration.isPressed)
   }
 }
 
@@ -193,17 +198,17 @@ struct RaidSecondaryButtonStyle: ButtonStyle {
       .foregroundStyle(.white)
       .lineLimit(1)
       .minimumScaleFactor(0.7)
-      .shadow(color: .black.opacity(0.9), radius: 2, y: 2)
-      .frame(minWidth: 180, minHeight: 66)
-      .padding(.horizontal, 68)
+      .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
+      .frame(minWidth: 168, minHeight: 56)
+      .padding(.horizontal, 40)
       .background(
         BundledImage(name: "raid-secondary-button-v2")
           .scaledToFit()
-          .brightness(configuration.isPressed ? -0.15 : 0)
+          .brightness(configuration.isPressed ? -0.12 : 0)
       )
-      .scaleEffect(configuration.isPressed ? 0.96 : (isFocused ? 1.05 : 1))
-      .shadow(color: RaidTheme.moon.opacity(isFocused ? 0.72 : 0.3), radius: isFocused ? 20 : 8)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+      .scaleEffect(configuration.isPressed ? 0.97 : (isFocused ? 1.04 : 1))
+      .shadow(color: RaidTheme.moon.opacity(isFocused ? 0.6 : 0.22), radius: isFocused ? 16 : 8)
+      .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.2), value: configuration.isPressed)
   }
 }
 
@@ -324,28 +329,31 @@ struct RaidGlassPanel<Content: View>: View {
   }
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: RaidMetrics.panelRadius, style: .continuous)
     content
       .padding(RaidMetrics.sectionSpacing)
-      .background(
-        .black.opacity(0.76), in: RoundedRectangle(cornerRadius: RaidMetrics.panelRadius)
-      )
-      .background(
-        .ultraThinMaterial, in: RoundedRectangle(cornerRadius: RaidMetrics.panelRadius)
-      )
+      .background {
+        ZStack {
+          shape.fill(.ultraThinMaterial)
+          shape.fill(RaidTheme.surface)
+        }
+      }
       .overlay(
-        RoundedRectangle(cornerRadius: RaidMetrics.panelRadius)
+        shape
           .stroke(
             LinearGradient(
               colors: [
-                RaidTheme.amber, RaidTheme.orange.opacity(0.42), RaidTheme.moon.opacity(0.7),
+                RaidTheme.borderHighlight,
+                RaidTheme.moon.opacity(0.28),
+                RaidTheme.orange.opacity(0.18),
               ],
               startPoint: .topLeading,
               endPoint: .bottomTrailing
             ),
-            lineWidth: 1.5
+            lineWidth: 1
           )
       )
-      .shadow(color: .black.opacity(0.45), radius: 28, y: 12)
+      .shadow(color: .black.opacity(0.38), radius: 24, y: 12)
   }
 }
 
