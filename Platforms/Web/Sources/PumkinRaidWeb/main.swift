@@ -72,7 +72,7 @@ private final class BrowserGame {
   private var screenShake = 0.0
   private var damageFlash = 0.0
   private var lastKnownPositions: [Int: Vector2] = [:]
-  private var vfxRNG = SeededRandomNumberGenerator(seed: 0x5055_4D4B_494E_4658)
+  private var vfxRNG = SwiftCore.SeededRandomNumberGenerator(seed: 0x5055_4D4B_494E_4658)
 
   init?() {
     markStartup("simulation")
@@ -137,7 +137,8 @@ private final class BrowserGame {
       self.sliceTrail.append(TrailPoint(x: point.x, y: point.y, life: 0.24))
       self.inputRouter.beginPointer(
         at: point,
-        timestamp: (event.timeStamp.number ?? 0) / 1_000
+        timestamp: (event.timeStamp.number ?? 0) / 1_000,
+        controlsGhost: true
       )
       _ = event.preventDefault!()
       return .undefined
