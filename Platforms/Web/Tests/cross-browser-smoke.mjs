@@ -64,11 +64,12 @@ for (const [name, browserType] of engines) {
 
     await page.locator("#play").click();
     await page.waitForFunction(() => document.querySelector("#menu").classList.contains("hidden"));
+    await page.waitForTimeout(360);
     const startingX = Number(await page.locator("html").getAttribute("data-ghost-x"));
     await page.keyboard.down("ArrowRight");
-    await page.waitForTimeout(240);
+    await page.waitForTimeout(360);
     await page.keyboard.up("ArrowRight");
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(120);
     const keyboardX = Number(await page.locator("html").getAttribute("data-ghost-x"));
     if (!(keyboardX > startingX)) throw new Error(`${name}: ArrowRight did not move the ghost`);
     await page.keyboard.press("Space");

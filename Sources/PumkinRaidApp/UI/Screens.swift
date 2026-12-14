@@ -14,27 +14,21 @@ struct StartView: View {
       ZStack {
         startBackdrop(layout: layout)
 
-        VStack(spacing: layout.isCompact ? 10 : 16) {
+        VStack(spacing: layout.isCompact ? 14 : 22) {
           RaidTitle(fontSize: layout.titleSize)
 
           MoonPlayButton(size: layout.playSize, pulsing: playPulse) {
             model.beginPlayFlow()
           }
 
-          Button {
-            model.beginPlayFlow()
-          } label: {
-            VStack(spacing: 2) {
-              Text("ENTER THE RAID")
-              Text("Tap, click, or press Return")
-                .font(RaidTypography.caption)
-                .foregroundStyle(.white.opacity(0.82))
-            }
-          }
-          .buttonStyle(RaidSecondaryButtonStyle())
-          .scaleEffect(layout.actionScale)
-          .padding(.vertical, 34 * (layout.actionScale - 1))
-          .accessibilityHint("Opens game mode selection")
+          Text("Slice, dash, or hit Return to jump in")
+            .font(RaidTypography.caption)
+            .foregroundStyle(RaidTheme.textSecondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(RaidTheme.borderHighlight, lineWidth: 1))
+            .accessibilityHidden(true)
         }
         .frame(width: layout.contentWidth, height: layout.contentRegionHeight, alignment: .top)
         .position(layout.contentCenter)
@@ -117,25 +111,41 @@ struct SettingsView: View {
       ZStack {
         guideBackdrop(size: proxy.size)
         ScrollView {
-          VStack(spacing: 18) {
-            RaidScreenHeading(title: "SETTINGS")
-            Toggle("Background music", isOn: $model.settings.musicEnabled)
-            Toggle("Special effects", isOn: $model.settings.effectsEnabled)
-            Toggle("Vibration", isOn: $model.settings.vibrationEnabled)
-            Toggle("Visual sound captions", isOn: $model.settings.captionsEnabled)
-            Divider()
-            Text("ACCESSIBILITY & CONTROLS")
-              .font(RaidTypography.sectionTitle)
-              .foregroundStyle(.orange)
-            Toggle("Reduce motion", isOn: $model.settings.reducedMotionEnabled)
-            Toggle("Screen shake", isOn: $model.settings.screenShakeEnabled)
-              .disabled(model.settings.reducedMotionEnabled)
-            Toggle("High contrast", isOn: $model.settings.highContrastEnabled)
-            #if os(iOS)
-              Toggle("Tilt controls", isOn: $model.settings.tiltControlsEnabled)
-            #endif
-            Toggle("Left-handed controls", isOn: $model.settings.leftHandedControls)
-            Toggle("Assist mode (slower raid)", isOn: $model.settings.assistModeEnabled)
+          VStack(spacing: 20) {
+            RaidScreenHeading(title: "SETTINGS", subtitle: "Dial in sound, feel, and comfort.")
+
+            RaidGlassPanel {
+              VStack(alignment: .leading, spacing: 14) {
+                Text("AUDIO & HAPTICS")
+                  .font(RaidTypography.caption)
+                  .tracking(1.4)
+                  .foregroundStyle(RaidTheme.amber)
+                  .accessibilityAddTraits(.isHeader)
+                Toggle("Background music", isOn: $model.settings.musicEnabled)
+                Toggle("Special effects", isOn: $model.settings.effectsEnabled)
+                Toggle("Vibration", isOn: $model.settings.vibrationEnabled)
+                Toggle("Visual sound captions", isOn: $model.settings.captionsEnabled)
+              }
+            }
+
+            RaidGlassPanel {
+              VStack(alignment: .leading, spacing: 14) {
+                Text("ACCESSIBILITY & CONTROLS")
+                  .font(RaidTypography.caption)
+                  .tracking(1.4)
+                  .foregroundStyle(RaidTheme.amber)
+                  .accessibilityAddTraits(.isHeader)
+                Toggle("Reduce motion", isOn: $model.settings.reducedMotionEnabled)
+                Toggle("Screen shake", isOn: $model.settings.screenShakeEnabled)
+                  .disabled(model.settings.reducedMotionEnabled)
+                Toggle("High contrast", isOn: $model.settings.highContrastEnabled)
+                #if os(iOS)
+                  Toggle("Tilt controls", isOn: $model.settings.tiltControlsEnabled)
+                #endif
+                Toggle("Left-handed controls", isOn: $model.settings.leftHandedControls)
+                Toggle("Assist mode (slower raid)", isOn: $model.settings.assistModeEnabled)
+              }
+            }
             VStack(alignment: .leading, spacing: 6) {
               Text("Input sensitivity")
                 .font(RaidTypography.support)
@@ -239,8 +249,8 @@ struct ModeSelectionView: View {
       ScrollView {
         VStack(spacing: 22) {
           RaidScreenHeading(
-            title: "CHOOSE YOUR RAID",
-            subtitle: "Every mode uses the same responsive controls."
+            title: "PICK YOUR MODE",
+            subtitle: "Five ways to carve the night."
           )
           LazyVGrid(columns: actionColumns, spacing: 12) {
             Button {
@@ -275,19 +285,19 @@ struct ModeSelectionView: View {
             modeCard(
               .classicRaid,
               title: "Classic Raid",
-              detail: "Survive escalating waves and protect every life.",
+              detail: "Slice fast, dodge cursed pumpkins, keep the streak alive!",
               symbol: "shield.lefthalf.filled"
             )
             modeCard(
               .moonRush,
               title: "Moon Rush",
-              detail: "Score as much as possible in sixty seconds.",
+              detail: "60 frantic seconds. Pure combo madness!",
               symbol: "timer"
             )
             modeCard(
               .spiritZen,
               title: "Spirit Zen",
-              detail: "No game over—practice movement and flowing combos.",
+              detail: "No hazards, no timer. Just smooth, juicy slices.",
               symbol: "moon.stars.fill"
             )
             modeCard(
@@ -300,7 +310,7 @@ struct ModeSelectionView: View {
             modeCard(
               .bossRaid,
               title: "Boss Raid",
-              detail: "Face heavy formations and master multi-hit targets.",
+              detail: "Smash armored pumpkins for massive rewards!",
               symbol: "crown.fill"
             )
           }
@@ -320,7 +330,7 @@ struct ModeSelectionView: View {
           Text("FRIEND CHALLENGE")
             .font(RaidTypography.cardTitle)
             .foregroundStyle(RaidTheme.orange)
-          Text("Paste a challenge code to replay the same seed and beat its target score.")
+          Text("Paste a friend's seed and prove who rules the night.")
             .multilineTextAlignment(.center)
             .foregroundStyle(.white.opacity(0.75))
           TextField("Challenge code", text: $challengeCode)
@@ -658,7 +668,7 @@ struct GameView: View {
             .accessibilityHidden(true)
           Text("RAID PAUSED")
             .font(RaidTypography.screenTitle)
-          Text("Your run is safe. Continue when you are ready.")
+          Text("Your run is safe. Catch your breath and jump back in!")
             .font(RaidTypography.support)
             .foregroundStyle(.white.opacity(0.75))
             .multilineTextAlignment(.center)
