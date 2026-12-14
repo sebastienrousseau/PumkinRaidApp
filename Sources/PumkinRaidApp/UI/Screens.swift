@@ -285,7 +285,7 @@ struct ModeSelectionView: View {
             modeCard(
               .classicRaid,
               title: "Classic Raid",
-              detail: "Slice fast, dodge the duds, keep your streak alive!",
+              detail: "Slice fast, dodge cursed pumpkins, keep the streak alive!",
               symbol: "shield.lefthalf.filled"
             )
             modeCard(
