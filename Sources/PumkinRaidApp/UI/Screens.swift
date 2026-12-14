@@ -21,7 +21,7 @@ struct StartView: View {
             model.beginPlayFlow()
           }
 
-          Text("Tap, click, or press Return to play")
+          Text("Slice, dash, or hit Return to jump in")
             .font(RaidTypography.caption)
             .foregroundStyle(RaidTheme.textSecondary)
             .padding(.horizontal, 16)
@@ -112,7 +112,7 @@ struct SettingsView: View {
         guideBackdrop(size: proxy.size)
         ScrollView {
           VStack(spacing: 20) {
-            RaidScreenHeading(title: "SETTINGS", subtitle: "Tune audio, accessibility, and controls")
+            RaidScreenHeading(title: "SETTINGS", subtitle: "Dial in sound, feel, and comfort.")
 
             RaidGlassPanel {
               VStack(alignment: .leading, spacing: 14) {
@@ -249,8 +249,8 @@ struct ModeSelectionView: View {
       ScrollView {
         VStack(spacing: 22) {
           RaidScreenHeading(
-            title: "CHOOSE YOUR RAID",
-            subtitle: "Every mode uses the same responsive controls."
+            title: "PICK YOUR MODE",
+            subtitle: "Five ways to carve the night."
           )
           LazyVGrid(columns: actionColumns, spacing: 12) {
             Button {
@@ -285,19 +285,19 @@ struct ModeSelectionView: View {
             modeCard(
               .classicRaid,
               title: "Classic Raid",
-              detail: "Survive escalating waves and protect every life.",
+              detail: "Slice fast, dodge the duds, keep your streak alive!",
               symbol: "shield.lefthalf.filled"
             )
             modeCard(
               .moonRush,
               title: "Moon Rush",
-              detail: "Score as much as possible in sixty seconds.",
+              detail: "60 frantic seconds. Pure combo madness!",
               symbol: "timer"
             )
             modeCard(
               .spiritZen,
               title: "Spirit Zen",
-              detail: "No game over—practice movement and flowing combos.",
+              detail: "No hazards, no timer. Just smooth, juicy slices.",
               symbol: "moon.stars.fill"
             )
             modeCard(
@@ -310,7 +310,7 @@ struct ModeSelectionView: View {
             modeCard(
               .bossRaid,
               title: "Boss Raid",
-              detail: "Face heavy formations and master multi-hit targets.",
+              detail: "Smash armored pumpkins for massive rewards!",
               symbol: "crown.fill"
             )
           }
@@ -330,7 +330,7 @@ struct ModeSelectionView: View {
           Text("FRIEND CHALLENGE")
             .font(RaidTypography.cardTitle)
             .foregroundStyle(RaidTheme.orange)
-          Text("Paste a challenge code to replay the same seed and beat its target score.")
+          Text("Paste a friend's seed and prove who rules the night.")
             .multilineTextAlignment(.center)
             .foregroundStyle(.white.opacity(0.75))
           TextField("Challenge code", text: $challengeCode)
@@ -668,7 +668,7 @@ struct GameView: View {
             .accessibilityHidden(true)
           Text("RAID PAUSED")
             .font(RaidTypography.screenTitle)
-          Text("Your run is safe. Continue when you are ready.")
+          Text("Your run is safe. Catch your breath and jump back in!")
             .font(RaidTypography.support)
             .foregroundStyle(.white.opacity(0.75))
             .multilineTextAlignment(.center)

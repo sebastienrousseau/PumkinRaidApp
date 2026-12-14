@@ -184,7 +184,10 @@ struct RaidPrimaryButtonStyle: ButtonStyle {
       )
       .scaleEffect(configuration.isPressed ? 0.97 : (isFocused ? 1.04 : 1))
       .shadow(color: tint.opacity(isFocused ? 0.72 : 0.34), radius: isFocused ? 18 : 10, y: 5)
-      .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.2), value: configuration.isPressed)
+      .animation(
+        reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.2),
+        value: configuration.isPressed
+      )
   }
 }
 
@@ -208,7 +211,10 @@ struct RaidSecondaryButtonStyle: ButtonStyle {
       )
       .scaleEffect(configuration.isPressed ? 0.97 : (isFocused ? 1.04 : 1))
       .shadow(color: RaidTheme.moon.opacity(isFocused ? 0.6 : 0.22), radius: isFocused ? 16 : 8)
-      .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.2), value: configuration.isPressed)
+      .animation(
+        reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.2),
+        value: configuration.isPressed
+      )
   }
 }
 
