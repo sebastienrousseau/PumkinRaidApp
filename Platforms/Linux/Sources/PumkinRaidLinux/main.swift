@@ -52,7 +52,7 @@ private final class LinuxGameApp {
 
   func run() -> Int32 {
     guard SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) == 0 else {
-      fputs("SDL_Init failed: \(String(cString: SDL_GetError()))\n", stderr)
+      logError("SDL_Init failed: \(String(cString: SDL_GetError()))")
       return 1
     }
     defer { SDL_Quit() }
@@ -67,7 +67,7 @@ private final class LinuxGameApp {
       flags
     )
     guard let window else {
-      fputs("SDL_CreateWindow failed: \(String(cString: SDL_GetError()))\n", stderr)
+      logError("SDL_CreateWindow failed: \(String(cString: SDL_GetError()))")
       return 1
     }
     defer { SDL_DestroyWindow(window) }
@@ -78,7 +78,7 @@ private final class LinuxGameApp {
       SDL_RENDERER_ACCELERATED.rawValue | SDL_RENDERER_PRESENTVSYNC.rawValue
     )
     guard let renderer else {
-      fputs("SDL_CreateRenderer failed: \(String(cString: SDL_GetError()))\n", stderr)
+      logError("SDL_CreateRenderer failed: \(String(cString: SDL_GetError()))")
       return 1
     }
     defer { SDL_DestroyRenderer(renderer) }
@@ -100,7 +100,7 @@ private final class LinuxGameApp {
 
       var steps = 0
       while accumulator >= fixedDelta, steps < 6 {
-        let events = simulation.step(inputRouter.consumeFrame())
+        let events = simulation.step(inputRouter.nextFrame())
         handleEvents(events)
         accumulator -= fixedDelta
         steps += 1
@@ -144,6 +144,7 @@ private final class LinuxGameApp {
           let point = normalized(x: event.motion.x, y: event.motion.y)
           if let previous = lastPointer {
             trails.append(TrailSegment(from: previous, to: point, life: 0.22))
+            inputRouter.slice(from: previous, to: point)
           }
           lastPointer = point
           inputRouter.movePointer(to: point)
@@ -389,6 +390,10 @@ private final class LinuxGameApp {
       x: min(1.0, max(0.0, Double(x) / Double(max(1, windowWidth)))),
       y: min(1.0, max(0.0, Double(y) / Double(max(1, windowHeight))))
     )
+  }
+
+  private func logError(_ message: String) {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
   }
 }
 
