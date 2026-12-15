@@ -603,44 +603,44 @@ struct PlayerHubView: View {
     VStack(alignment: .leading, spacing: 18) {
       arcadeLoadoutSection
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
-      ForEach(ProgressionCatalog.cosmetics) { item in
-        let unlocked = model.progress.unlockedCosmeticIDs.contains(item.id)
-        let equipped =
-          item.id == model.progress.equippedGhostID
-          || item.id == model.progress.equippedTrailID
-          || item.id == model.equippedAuraID
-        Button {
-          model.equip(item)
-        } label: {
-          VStack(spacing: 10) {
-            Image(systemName: unlocked ? "sparkles" : "lock.fill")
-              .font(.title.bold())
-              .foregroundStyle(unlocked ? .cyan : .white.opacity(0.4))
-              .accessibilityHidden(true)
-            Text(item.name).font(RaidTypography.sectionTitle)
-            Text(
-              equipped
-                ? "EQUIPPED" : unlocked ? "Tap to equip" : "Unlock at level \(item.unlockLevel)"
+        ForEach(ProgressionCatalog.cosmetics) { item in
+          let unlocked = model.progress.unlockedCosmeticIDs.contains(item.id)
+          let equipped =
+            item.id == model.progress.equippedGhostID
+            || item.id == model.progress.equippedTrailID
+            || item.id == model.equippedAuraID
+          Button {
+            model.equip(item)
+          } label: {
+            VStack(spacing: 10) {
+              Image(systemName: unlocked ? "sparkles" : "lock.fill")
+                .font(.title.bold())
+                .foregroundStyle(unlocked ? .cyan : .white.opacity(0.4))
+                .accessibilityHidden(true)
+              Text(item.name).font(RaidTypography.sectionTitle)
+              Text(
+                equipped
+                  ? "EQUIPPED" : unlocked ? "Tap to equip" : "Unlock at level \(item.unlockLevel)"
+              )
+              .font(RaidTypography.caption)
+              .foregroundStyle(equipped ? .orange : .white.opacity(0.62))
+            }
+            .frame(maxWidth: .infinity, minHeight: 125)
+            .padding(12)
+            .background(
+              BundledImage(name: "leaderboard-panel")
+                .scaledToFill()
+                .opacity(unlocked ? 0.72 : 0.48)
+                .clipShape(RoundedRectangle(cornerRadius: 15))
             )
-            .font(RaidTypography.caption)
-            .foregroundStyle(equipped ? .orange : .white.opacity(0.62))
+            .overlay(
+              RoundedRectangle(cornerRadius: 15)
+                .stroke(equipped ? .orange : .white.opacity(0.12), lineWidth: 1.5)
+            )
           }
-          .frame(maxWidth: .infinity, minHeight: 125)
-          .padding(12)
-          .background(
-            BundledImage(name: "leaderboard-panel")
-              .scaledToFill()
-              .opacity(unlocked ? 0.72 : 0.48)
-              .clipShape(RoundedRectangle(cornerRadius: 15))
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: 15)
-              .stroke(equipped ? .orange : .white.opacity(0.12), lineWidth: 1.5)
-          )
+          .buttonStyle(.plain)
+          .disabled(!unlocked)
         }
-        .buttonStyle(.plain)
-        .disabled(!unlocked)
-      }
       }
       .lodgeCard()
     }
