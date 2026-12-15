@@ -24,7 +24,7 @@ links directly against system `SDL2` via a minimal local `CSDL2` module map.
 
 ```bash
 cd Platforms/Linux
-swift build -c release
+swift build -c release --static-swift-stdlib
 .build/release/pumkin-raid
 ```
 
