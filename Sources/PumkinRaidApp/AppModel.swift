@@ -185,8 +185,13 @@ final class AppModel: ObservableObject {
     lastChallenge = challenge
   }
 
-  func syncCloudLoadout() {
-    let merged = CloudSaveService.shared.sync(local: arcadeLoadout)
+  func syncCloudLoadout(using store: (any CloudKeyValueBacking)? = nil) {
+    let merged: ArcadeLoadout
+    if let store {
+      merged = CloudSaveService.shared.sync(local: arcadeLoadout, using: store)
+    } else {
+      merged = CloudSaveService.shared.sync(local: arcadeLoadout)
+    }
     arcadeLoadout = merged
     arcadeLoadoutStore.save(merged)
   }

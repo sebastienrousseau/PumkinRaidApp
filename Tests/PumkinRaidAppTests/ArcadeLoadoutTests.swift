@@ -131,4 +131,47 @@ final class ArcadeLoadoutTests: XCTestCase {
     )
     XCTAssertEqual(ReplayVerification.verify(badCombo), .inconsistentStatistics)
   }
+
+  func testCloudSaveServiceMergesAndPersistsLoadout() {
+    final class InMemoryCloudStore: CloudKeyValueBacking {
+      var storage: [String: Data] = [:]
+      func data(forKey aKey: String) -> Data? { storage[aKey] }
+      func set(_ aData: Data?, forKey aKey: String) { storage[aKey] = aData }
+      func synchronize() -> Bool { true }
+    }
+
+    let store = InMemoryCloudStore()
+    let initial = ArcadeLoadout(totalSlices: 10, seasonXP: 50)
+    let firstSync = CloudSaveService.shared.sync(local: initial, using: store)
+    XCTAssertEqual(firstSync.totalSlices, 10)
+    XCTAssertNotNil(store.storage[CloudSaveService.loadoutKey])
+
+    let newer = ArcadeLoadout(
+      equippedBladeID: "moonlightEdge",
+      unlockedBladeIDs: ["classic", "moonlightEdge"],
+      totalSlices: 60,
+      bestCombo: 5,
+      seasonXP: 180
+    )
+    let secondSync = CloudSaveService.shared.sync(local: newer, using: store)
+    XCTAssertEqual(secondSync.totalSlices, 60)
+    XCTAssertTrue(secondSync.unlockedBladeIDs.contains("moonlightEdge"))
+  }
+
+  @MainActor
+  func testAppModelSyncCloudLoadoutRunsCleanly() throws {
+    final class InMemoryCloudStore: CloudKeyValueBacking {
+      var storage: [String: Data] = [:]
+      func data(forKey aKey: String) -> Data? { storage[aKey] }
+      func set(_ aData: Data?, forKey aKey: String) { storage[aKey] = aData }
+      func synchronize() -> Bool { true }
+    }
+
+    let suite = "PumkinRaidAppTests.cloud.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = AppModel(defaults: defaults)
+    model.syncCloudLoadout(using: InMemoryCloudStore())
+    XCTAssertEqual(model.arcadeLoadout.equippedBladeID, "classic")
+  }
 }
