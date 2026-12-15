@@ -28,14 +28,16 @@ struct RemoteTuningConfig: Codable, Equatable, Sendable {
     let safeDuration =
       frenzyDurationSeconds.isFinite ? min(15.0, max(2.0, frenzyDurationSeconds)) : 6.0
     let safeWeight = powerSpawnWeight.isFinite ? min(1.0, max(0.0, powerSpawnWeight)) : 0.25
+    let trimmedEventID = seasonalEventID?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let safeEventID = trimmedEventID?.isEmpty == true ? nil : trimmedEventID
     return RemoteTuningConfig(
       version: max(1, version),
       waveCadenceScale: safeCadence,
       frenzyComboThreshold: safeThreshold,
       frenzyDurationSeconds: safeDuration,
       powerSpawnWeight: safeWeight,
-      seasonalEventID: seasonalEventID?.trimmingCharacters(in: .whitespacesAndNewlines),
-      seasonalEventActive: seasonalEventActive && !(seasonalEventID ?? "").isEmpty
+      seasonalEventID: safeEventID,
+      seasonalEventActive: seasonalEventActive && safeEventID != nil
     )
   }
 
