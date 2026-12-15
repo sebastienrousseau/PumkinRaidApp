@@ -33,9 +33,10 @@ jobs:
       - name: Build release binary
         working-directory: Platforms/Linux
         run: |
-          swift build -c release
+          swift build -c release --static-swift-stdlib
           strip .build/release/pumkin-raid
           ls -lh .build/release/pumkin-raid
+          ldd .build/release/pumkin-raid
 
       - name: Upload Linux binary artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
