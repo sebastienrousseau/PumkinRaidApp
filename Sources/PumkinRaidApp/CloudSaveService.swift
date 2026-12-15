@@ -2,7 +2,7 @@ import Foundation
 
 /// Apple-native cloud save adapter backed by `NSUbiquitousKeyValueStore` with
 /// conflict-free merge semantics for `ArcadeLoadout`.
-final class CloudSaveService {
+final class CloudSaveService: Sendable {
   static let shared = CloudSaveService()
   static let loadoutKey = "PumkinRaidApp.cloud.arcadeLoadout.v1"
 
