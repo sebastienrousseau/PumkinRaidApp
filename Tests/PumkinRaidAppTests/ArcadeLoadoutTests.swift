@@ -18,8 +18,10 @@ final class ArcadeLoadoutTests: XCTestCase {
     XCTAssertTrue(unlocked.contains("autumnLantern"))
     XCTAssertTrue(loadout.equipBlade("emberKatana"))
     XCTAssertEqual(loadout.equippedBladeID, "emberKatana")
+    XCTAssertEqual(loadout.bladeStyle, .emberKatana)
     XCTAssertTrue(loadout.equipDojo("autumnLantern"))
     XCTAssertEqual(loadout.equippedDojoID, "autumnLantern")
+    XCTAssertEqual(loadout.dojoTheme, .autumnLantern)
   }
 
   func testMergeUnionsUnlocksAndKeepsHighestProgress() {
@@ -173,5 +175,25 @@ final class ArcadeLoadoutTests: XCTestCase {
     let model = AppModel(defaults: defaults)
     model.syncCloudLoadout(using: InMemoryCloudStore())
     XCTAssertEqual(model.arcadeLoadout.equippedBladeID, "classic")
+
+    model.equipBlade(.emberKatana)
+    XCTAssertEqual(model.arcadeLoadout.bladeStyle, .classic)
+    model.equipDojo(.crystalCrypt)
+    XCTAssertEqual(model.arcadeLoadout.dojoTheme, .graveyardMoon)
+
+    model.finishGame(
+      RunSummary(
+        mode: .classicRaid,
+        score: 6_000,
+        statistics: SessionStatistics(destroyed: 60, bestCombo: 6),
+        durationTicks: 600,
+        replayDigest: 0xABCD,
+        assisted: false
+      )
+    )
+    model.equipBlade(.emberKatana)
+    XCTAssertEqual(model.arcadeLoadout.bladeStyle, .emberKatana)
+    model.equipDojo(.crystalCrypt)
+    XCTAssertEqual(model.arcadeLoadout.dojoTheme, .crystalCrypt)
   }
 }

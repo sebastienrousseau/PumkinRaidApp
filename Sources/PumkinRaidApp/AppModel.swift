@@ -185,6 +185,16 @@ final class AppModel: ObservableObject {
     lastChallenge = challenge
   }
 
+  func equipBlade(_ blade: BladeStyle) {
+    guard arcadeLoadout.equipBlade(blade.rawValue) else { return }
+    arcadeLoadoutStore.save(arcadeLoadout)
+  }
+
+  func equipDojo(_ dojo: DojoTheme) {
+    guard arcadeLoadout.equipDojo(dojo.rawValue) else { return }
+    arcadeLoadoutStore.save(arcadeLoadout)
+  }
+
   #if os(iOS) || os(macOS) || os(tvOS)
     func syncCloudLoadout(using store: any CloudKeyValueBacking = CloudSaveService.defaultStore) {
       let merged = CloudSaveService.shared.sync(local: arcadeLoadout, using: store)

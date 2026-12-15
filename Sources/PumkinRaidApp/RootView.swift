@@ -26,7 +26,9 @@ struct RootView: View {
             ghostID: model.progress.equippedGhostID,
             trailID: model.progress.equippedTrailID,
             auraID: model.equippedAuraID
-          )
+          ),
+          blade: model.arcadeLoadout.bladeStyle,
+          dojo: model.arcadeLoadout.dojoTheme
         ) { summary in
           model.finishGame(summary)
         }

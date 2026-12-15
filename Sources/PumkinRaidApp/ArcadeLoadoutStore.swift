@@ -1,4 +1,5 @@
 import Foundation
+import GameEngineLib
 
 /// Persisted arcade loadout and milestone progression for unlockable blades and dojos.
 struct ArcadeLoadout: Codable, Equatable, Sendable {
@@ -12,6 +13,9 @@ struct ArcadeLoadout: Codable, Equatable, Sendable {
   var totalSlices: Int
   var bestCombo: Int
   var seasonXP: Int
+
+  var bladeStyle: BladeStyle { BladeStyle(rawValue: equippedBladeID) ?? .classic }
+  var dojoTheme: DojoTheme { DojoTheme(rawValue: equippedDojoID) ?? .graveyardMoon }
 
   init(
     equippedBladeID: String = Self.defaultBladeID,

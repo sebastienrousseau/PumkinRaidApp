@@ -100,7 +100,9 @@ final class GameScene: SKScene {
     settings: GameSettings,
     mode: GameMode = .classicRaid,
     seed: UInt64? = nil,
-    cosmetics: CosmeticLoadout = CosmeticLoadout()
+    cosmetics: CosmeticLoadout = CosmeticLoadout(),
+    blade: BladeStyle = .classic,
+    dojo: DojoTheme = .graveyardMoon
   ) {
     self.settings = settings
     self.cosmetics = cosmetics
@@ -113,7 +115,9 @@ final class GameScene: SKScene {
       configuration: SimulationConfiguration(
         movementSpeed: 0.72 * min(1.5, max(0.5, settings.inputSensitivity)),
         difficultyScale: settings.assistModeEnabled ? 0.72 : 1
-      )
+      ),
+      blade: blade,
+      dojo: dojo
     )
     super.init(size: CGSize(width: 320, height: 568))
     scaleMode = .resizeFill
@@ -384,6 +388,14 @@ final class GameScene: SKScene {
         node.userData = ["id": pickup.id]
         node.size = GameplayArtworkMetrics(sceneSize: size).sweetSize
         node.zPosition = 4
+        if let power = pickup.specialPower {
+          switch power {
+          case .freeze: node.color = .cyan
+          case .frenzy: node.color = .yellow
+          case .doubleScore: node.color = .green
+          }
+          node.colorBlendFactor = 0.55
+        }
         node.run(.repeatForever(.animate(with: textures, timePerFrame: 0.2)))
         world.addChild(node)
         pickupNode = node
@@ -414,9 +426,17 @@ final class GameScene: SKScene {
     AudioManager.shared.setIntensity(
       state.frenzyTicksRemaining > 0 ? 1 : min(0.9, Double(state.waveIndex) / 18)
     )
-    if state.frenzyTicksRemaining > 0 {
+    if simulation.arcadePower.isFrozen {
+      let secs = Int(ceil(simulation.arcadePower.freezeRemaining))
+      statusLabel.text = "FREEZE  •  \(secs)s"
+      statusLabel.fontColor = .cyan
+    } else if state.frenzyTicksRemaining > 0 {
       statusLabel.text = "FRENZY x2"
       statusLabel.fontColor = .yellow
+    } else if simulation.arcadePower.isDoubleScore {
+      let secs = Int(ceil(simulation.arcadePower.doubleScoreRemaining))
+      statusLabel.text = "DOUBLE SCORE  •  \(secs)s"
+      statusLabel.fontColor = .green
     } else if let ticks = state.remainingTicks {
       let seconds = Int(ceil(Double(ticks) / Double(simulation.configuration.ticksPerSecond)))
       statusLabel.text = "MOON RUSH  •  \(seconds)s"

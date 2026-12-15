@@ -482,6 +482,94 @@ struct PlayerHubView: View {
     .lodgeCard()
   }
 
+  private var arcadeLoadoutSection: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Blades").font(RaidTypography.sectionTitle)
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
+        ForEach(BladeStyle.allCases, id: \.rawValue) { blade in
+          let unlocked = model.arcadeLoadout.unlockedBladeIDs.contains(blade.rawValue)
+          let equipped = model.arcadeLoadout.bladeStyle == blade
+          Button {
+            model.equipBlade(blade)
+          } label: {
+            VStack(spacing: 6) {
+              Text(bladeTitle(blade)).font(RaidTypography.sectionTitle)
+              Text(bladePerk(blade))
+                .font(RaidTypography.caption)
+                .foregroundStyle(.white.opacity(0.72))
+              Text(equipped ? "Equipped" : (unlocked ? "Equip" : "Locked"))
+                .font(RaidTypography.caption)
+                .foregroundStyle(equipped ? .green : (unlocked ? .cyan : .white.opacity(0.45)))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(12)
+            .background(
+              .white.opacity(equipped ? 0.14 : 0.06),
+              in: RoundedRectangle(cornerRadius: 12)
+            )
+          }
+          .buttonStyle(.plain)
+          .disabled(!unlocked)
+        }
+      }
+      Text("Dojos").font(RaidTypography.sectionTitle)
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
+        ForEach(DojoTheme.allCases, id: \.rawValue) { dojo in
+          let unlocked = model.arcadeLoadout.unlockedDojoIDs.contains(dojo.rawValue)
+          let equipped = model.arcadeLoadout.dojoTheme == dojo
+          Button {
+            model.equipDojo(dojo)
+          } label: {
+            VStack(spacing: 6) {
+              Text(dojoTitle(dojo)).font(RaidTypography.sectionTitle)
+              Text("+\(dojo.swipeComboBonusPerExtra)/slice combo")
+                .font(RaidTypography.caption)
+                .foregroundStyle(.white.opacity(0.72))
+              Text(equipped ? "Equipped" : (unlocked ? "Equip" : "Locked"))
+                .font(RaidTypography.caption)
+                .foregroundStyle(equipped ? .green : (unlocked ? .cyan : .white.opacity(0.45)))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(12)
+            .background(
+              .white.opacity(equipped ? 0.14 : 0.06),
+              in: RoundedRectangle(cornerRadius: 12)
+            )
+          }
+          .buttonStyle(.plain)
+          .disabled(!unlocked)
+        }
+      }
+    }
+    .lodgeCard()
+  }
+
+  private func bladeTitle(_ blade: BladeStyle) -> String {
+    switch blade {
+    case .classic: "Classic"
+    case .moonlightEdge: "Moonlight Edge"
+    case .emberKatana: "Ember Katana"
+    case .spiritFan: "Spirit Fan"
+    }
+  }
+
+  private func bladePerk(_ blade: BladeStyle) -> String {
+    switch blade {
+    case .classic: "Balanced"
+    case .moonlightEdge: "+25% Freeze"
+    case .emberKatana: "20% Crit Rate"
+    case .spiritFan: "Deflects 1 Cursed"
+    }
+  }
+
+  private func dojoTitle(_ dojo: DojoTheme) -> String {
+    switch dojo {
+    case .graveyardMoon: "Graveyard Moon"
+    case .autumnLantern: "Autumn Lantern"
+    case .crystalCrypt: "Crystal Crypt"
+    }
+  }
+
   private var missions: some View {
     VStack(spacing: 12) {
       ForEach(ProgressionCatalog.missions) { mission in
@@ -512,7 +600,9 @@ struct PlayerHubView: View {
   }
 
   private var collection: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
+    VStack(alignment: .leading, spacing: 18) {
+      arcadeLoadoutSection
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
       ForEach(ProgressionCatalog.cosmetics) { item in
         let unlocked = model.progress.unlockedCosmeticIDs.contains(item.id)
         let equipped =
@@ -551,8 +641,9 @@ struct PlayerHubView: View {
         .buttonStyle(.plain)
         .disabled(!unlocked)
       }
+      }
+      .lodgeCard()
     }
-    .lodgeCard()
   }
 
   private func lodgeMetric(_ title: String, _ value: Int) -> some View {
@@ -600,6 +691,8 @@ struct GameView: View {
     mode: GameMode,
     seed: UInt64? = nil,
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
+    blade: BladeStyle = .classic,
+    dojo: DojoTheme = .graveyardMoon,
     onGameOver: @escaping (RunSummary) -> Void
   ) {
     self.settings = settings
@@ -612,7 +705,9 @@ struct GameView: View {
         settings: settings,
         mode: mode,
         seed: seed ?? (mode == .dailyHaunt ? Self.dailySeed() : nil),
-        cosmetics: cosmetics
+        cosmetics: cosmetics,
+        blade: blade,
+        dojo: dojo
       )
     )
   }
