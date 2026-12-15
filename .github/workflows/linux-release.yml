@@ -28,7 +28,8 @@ jobs:
       - name: Install SDL2 development headers
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends libsdl2-dev pkg-config binutils
+          apt-get install -y --no-install-recommends \
+            libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev pkg-config binutils
 
       - name: Build release binary
         working-directory: Platforms/Linux
