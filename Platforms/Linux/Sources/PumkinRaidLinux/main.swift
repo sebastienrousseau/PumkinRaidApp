@@ -72,10 +72,10 @@ private final class FruitNinjaLinuxApp {
   private var pieceTextures: [OpaquePointer] = []
 
   private var music: OpaquePointer?
-  private var sliceSFX: OpaquePointer?
-  private var explodeSFX: OpaquePointer?
-  private var dingSFX: OpaquePointer?
-  private var screamSFX: OpaquePointer?
+  private var sliceSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var explodeSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var dingSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var screamSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var audioReady = false
 
   private var running = true
@@ -988,7 +988,7 @@ private final class FruitNinjaLinuxApp {
     SDL_RenderCopy(renderer, texture, nil, &dst)
   }
 
-  private func playSFX(_ chunk: OpaquePointer?) {
+  private func playSFX(_ chunk: UnsafeMutablePointer<Mix_Chunk>?) {
     guard audioReady, let chunk else { return }
     Mix_PlayChannel(-1, chunk, 0)
   }
