@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PumkinRaid
+Comment=Fast-paced deterministic arcade slicing game powered by Swift and SDL2
+Exec=pumkin-raid
+Icon=pumkin-raid
+Terminal=false
+Categories=Game;ArcadeGame;
+Keywords=game;arcade;pumpkin;slice;swift;

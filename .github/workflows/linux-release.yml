@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: Linux Packages
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - 'Platforms/Linux/**'
+      - '.github/workflows/linux-release.yml'
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    name: Build native Linux binary (Swift + SDL2)
+    runs-on: ubuntu-24.04
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install SDL2 development headers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libsdl2-dev pkg-config binutils
+
+      - name: Build release binary
+        working-directory: Platforms/Linux
+        run: |
+          swift build -c release
+          strip .build/release/pumkin-raid
+          ls -lh .build/release/pumkin-raid
+
+      - name: Upload Linux binary artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pumkin-raid-linux-x86_64
+          path: Platforms/Linux/.build/release/pumkin-raid
+          if-no-files-found: error
+
+  package-matrix:
+    name: Package (${{ matrix.target }})
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: deb
+            image: ubuntu:24.04
+          - target: rpm
+            image: fedora:41
+          - target: arch
+            image: archlinux:base-devel
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Linux binary artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pumkin-raid-linux-x86_64
+          path: Platforms/Linux/.build/release
+
+      - name: Ensure executable bit
+        run: chmod +x Platforms/Linux/.build/release/pumkin-raid
+
+      - name: Resolve package version
+        id: version
+        run: |
+          RAW="${GITHUB_REF_NAME:-0.0.6}"
+          CLEAN="${RAW#v}"
+          if ! echo "$CLEAN" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            CLEAN="0.0.6"
+          fi
+          echo "version=$CLEAN" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debian package (.deb)
+        if: matrix.target == 'deb'
+        working-directory: Platforms/Linux
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends dpkg coreutils
+          ./Scripts/build-deb.sh "${{ steps.version.outputs.version }}" amd64 .build/release/pumkin-raid dist
+
+      - name: Build RPM package (.rpm)
+        if: matrix.target == 'rpm'
+        working-directory: Platforms/Linux
+        run: |
+          dnf install -y rpm-build coreutils
+          ./Scripts/build-rpm.sh "${{ steps.version.outputs.version }}" .build/release/pumkin-raid dist
+
+      - name: Build Arch / CachyOS package (.pkg.tar.zst)
+        if: matrix.target == 'arch'
+        working-directory: Platforms/Linux
+        run: |
+          pacman -Sy --noconfirm --needed base-devel zstd coreutils
+          useradd -m builder
+          chown -R builder:builder . ../../Sources
+          su -s /bin/bash builder -c "cd '$PWD' && ./Scripts/build-arch.sh '${{ steps.version.outputs.version }}' .build/release/pumkin-raid dist"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pumkin-raid-${{ matrix.target }}
+          path: Platforms/Linux/dist/*
+          if-no-files-found: error
+
+  publish-linux-release:
+    name: Attach Linux packages to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package-matrix
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all Linux package artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pumkin-raid-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate Linux checksums
+        run: |
+          cd dist
+          rm -f pumkin-raid
+          sha256sum *.deb *.rpm *.pkg.tar.zst > LINUX-SHA256SUMS
+          ls -lh
+
+      - name: Upload Linux packages to release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: dist/*
