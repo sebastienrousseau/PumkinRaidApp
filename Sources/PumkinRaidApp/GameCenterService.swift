@@ -49,7 +49,9 @@ final class GameCenterService: ObservableObject, CompetitiveScoreSubmitting {
   }
 
   func submit(_ summary: RunSummary) {
-    guard isAuthenticated, !summary.assisted, let identifier = leaderboardID(for: summary.mode)
+    guard isAuthenticated,
+      ReplayVerification.isEligibleForLeaderboard(summary),
+      let identifier = leaderboardID(for: summary.mode)
     else {
       return
     }

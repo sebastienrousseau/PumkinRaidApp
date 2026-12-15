@@ -3,6 +3,7 @@ import GameEngineLib
 import SpriteKit
 
 #if os(iOS)
+  import CoreHaptics
   import CoreMotion
   import UIKit
 #elseif os(macOS)
@@ -42,6 +43,8 @@ struct GameplayArtworkMetrics: Equatable {
 @MainActor
 final class GameScene: SKScene {
   static let maximumTransientEffects = 96
+  static let maximumSplatterDecals = 24
+  static let maximumPooledFragments = 24
   var gameOverHandler: ((RunSummary) -> Void)?
   var challengeHandler: ((RaidChallenge) -> Void)?
   var pauseChangedHandler: ((Bool) -> Void)?
@@ -51,6 +54,7 @@ final class GameScene: SKScene {
   private let cosmetics: CosmeticLoadout
   private var simulation: GameSimulation
   private let world = SKNode()
+  private let splatterLayer = SKNode()
   private let effectsLayer = SKNode()
   private let atmosphere = SKShapeNode()
   private let phantom = SKSpriteNode(texture: AssetLoader.texture("phantom"))
@@ -66,6 +70,10 @@ final class GameScene: SKScene {
   private var accumulatedTime: TimeInterval = 0
   private var inputRouter = SemanticInputRouter()
   private var gestureLastPoint: CGPoint?
+  private var lastSwipeAngle: CGFloat = 0
+  private var hitStopRemaining: TimeInterval = 0
+  private var fragmentPool: [SKSpriteNode] = []
+  private var splatterPool: [SKShapeNode] = []
   private var draggingPhantom = false
   private var gameEnded = false
   private var systemReducedMotion = false
@@ -73,6 +81,10 @@ final class GameScene: SKScene {
   #if os(iOS)
     private let motionManager = CMMotionManager()
     private var motionIntent = Vector2.zero
+    private var hapticEngine: CHHapticEngine?
+  #endif
+  #if os(iOS) || os(tvOS)
+    private var activeTouches: [ObjectIdentifier: CGPoint] = [:]
   #endif
 
   private var spriteScale: CGFloat {
@@ -113,6 +125,7 @@ final class GameScene: SKScene {
   override func didMove(to view: SKView) {
     installSceneGraph()
     startMotionUpdates()
+    prepareHaptics()
     AudioManager.shared.play("creaking_door", enabled: settings.effectsEnabled)
     #if os(macOS)
       DispatchQueue.main.async {
@@ -125,6 +138,8 @@ final class GameScene: SKScene {
   func installSceneGraph() {
     guard children.isEmpty else { return }
     addChild(world)
+    splatterLayer.zPosition = 5
+    addChild(splatterLayer)
     addChild(effectsLayer)
     buildBackground()
     buildAtmosphere()
@@ -155,8 +170,13 @@ final class GameScene: SKScene {
       lastUpdateTime = currentTime
       return
     }
-    accumulatedTime += min(0.1, max(0, currentTime - lastUpdateTime))
+    let frameDelta = min(0.1, max(0, currentTime - lastUpdateTime))
     lastUpdateTime = currentTime
+    if hitStopRemaining > 0 {
+      hitStopRemaining = max(0, hitStopRemaining - frameDelta)
+      return
+    }
+    accumulatedTime += frameDelta
 
     let signpost = FrameSignpost.begin()
     var steps = 0
@@ -390,6 +410,7 @@ final class GameScene: SKScene {
     slicesLabel.text = "Dashes: \(simulation.state.session.slices)"
     boomsLabel.text = "Shrieks: \(simulation.state.session.booms)"
     let state = simulation.state
+    AudioManager.shared.setFrenzy(state.frenzyTicksRemaining > 0)
     AudioManager.shared.setIntensity(
       state.frenzyTicksRemaining > 0 ? 1 : min(0.9, Double(state.waveIndex) / 18)
     )
@@ -414,8 +435,18 @@ final class GameScene: SKScene {
         let label = combo > 1 ? "DASH x\(combo)  +\(points)" : "DASH!"
         showCallout(label, at: node.position, color: .orange)
         burst(at: node.position, color: .orange, identity: id)
+        spawnSplatter(at: node.position, color: .orange, identity: id)
         pumpkinFragments(at: node.position, identity: id)
         AudioManager.shared.play("slice", enabled: settings.effectsEnabled)
+        if combo >= 2 {
+          AudioManager.shared.playComboChime(combo: combo, enabled: settings.effectsEnabled)
+        }
+        if combo >= 3 {
+          triggerHitStop(duration: combo >= 5 ? 0.05 : 0.032)
+        }
+        if combo >= 4 {
+          shakeWorld(intensity: min(9, CGFloat(combo) * 1.4))
+        }
         provideSuccessFeedback(combo: combo)
       case .damaged(let id, _):
         let position = pumpkinNodes[id]?.position ?? phantom.position
@@ -467,6 +498,9 @@ final class GameScene: SKScene {
         showCallout(
           "FRENZY x2!", at: CGPoint(x: size.width / 2, y: size.height * 0.58), color: .yellow)
         AudioManager.shared.play("ding", enabled: settings.effectsEnabled)
+        AudioManager.shared.setFrenzy(true)
+        triggerHitStop(duration: 0.045)
+        shakeWorld(intensity: 6)
         impactFlash(color: .yellow)
       case .lastChance:
         showCallout(
@@ -560,24 +594,109 @@ final class GameScene: SKScene {
 
   private func pumpkinFragments(at point: CGPoint, identity: Int) {
     guard !shouldReduceMotion else { return }
+    let perpendicular = lastSwipeAngle + .pi / 2
+    let spread = CGFloat(54 + identity % 24)
     for index in 0..<2 {
-      let fragment = SKSpriteNode(texture: AssetLoader.texture("pumpkin_piece\(index + 1)"))
+      let pieceIndex = index + 1
+      let fragment = dequeueFragment(pieceIndex: pieceIndex)
       fragment.size = CGSize(width: 34 * spriteScale, height: 48 * spriteScale)
       fragment.position = point
+      fragment.zRotation = lastSwipeAngle
+      fragment.alpha = 1
       fragment.zPosition = 18
       addTransientEffect(fragment)
       let direction: CGFloat = index == 0 ? -1 : 1
+      let dx = cos(perpendicular) * direction * spread
+      let dy = sin(perpendicular) * direction * spread + 28
       fragment.run(
         .sequence([
           .group([
-            .moveBy(x: direction * CGFloat(52 + identity % 24), y: 36, duration: 0.34),
-            .rotate(byAngle: direction * .pi * 1.2, duration: 0.34),
-            .fadeOut(withDuration: 0.34),
+            .moveBy(x: dx, y: dy, duration: 0.36),
+            .rotate(byAngle: direction * .pi * 1.15, duration: 0.36),
+            .fadeOut(withDuration: 0.36),
           ]),
-          .removeFromParent(),
+          .run { [weak self, weak fragment] in
+            guard let self, let fragment else { return }
+            fragment.removeFromParent()
+            self.recycleFragment(fragment)
+          },
         ])
       )
     }
+  }
+
+  private func dequeueFragment(pieceIndex: Int) -> SKSpriteNode {
+    if let reused = fragmentPool.popLast() {
+      reused.texture = AssetLoader.texture("pumpkin_piece\(pieceIndex)")
+      reused.removeAllActions()
+      return reused
+    }
+    return SKSpriteNode(texture: AssetLoader.texture("pumpkin_piece\(pieceIndex)"))
+  }
+
+  private func recycleFragment(_ node: SKSpriteNode) {
+    guard fragmentPool.count < Self.maximumPooledFragments else { return }
+    fragmentPool.append(node)
+  }
+
+  private func spawnSplatter(at point: CGPoint, color: SKColor, identity: Int) {
+    guard !shouldReduceMotion else { return }
+    while splatterLayer.children.count >= Self.maximumSplatterDecals {
+      if let oldest = splatterLayer.children.first as? SKShapeNode {
+        oldest.removeAllActions()
+        oldest.removeFromParent()
+        splatterPool.append(oldest)
+      } else {
+        splatterLayer.children.first?.removeFromParent()
+      }
+    }
+    let radius = CGFloat(14 + (identity * 7) % 14) * spriteScale * 0.65
+    let decal = splatterPool.popLast() ?? SKShapeNode(circleOfRadius: radius)
+    decal.removeAllActions()
+    decal.path = CGPath(
+      ellipseIn: CGRect(x: -radius, y: -radius * 0.78, width: radius * 2, height: radius * 1.56),
+      transform: nil
+    )
+    decal.fillColor = color.withAlphaComponent(0.24)
+    decal.strokeColor = .clear
+    decal.position = point
+    decal.zRotation = CGFloat(identity % 12) * (.pi / 6)
+    decal.alpha = 1
+    splatterLayer.addChild(decal)
+    decal.run(
+      .sequence([
+        .wait(forDuration: 1.6),
+        .fadeOut(withDuration: 0.9),
+        .run { [weak self, weak decal] in
+          guard let self, let decal else { return }
+          decal.removeFromParent()
+          if self.splatterPool.count < Self.maximumSplatterDecals {
+            self.splatterPool.append(decal)
+          }
+        },
+      ])
+    )
+  }
+
+  private func triggerHitStop(duration: TimeInterval) {
+    guard !shouldReduceMotion else { return }
+    hitStopRemaining = max(hitStopRemaining, min(0.06, duration))
+  }
+
+  private func shakeWorld(intensity: CGFloat) {
+    guard settings.screenShakeEnabled, !shouldReduceMotion else { return }
+    let clamped = min(10, max(2, intensity))
+    world.removeAction(forKey: "screenShake")
+    world.position = .zero
+    world.run(
+      .sequence([
+        .moveBy(x: -clamped, y: clamped * 0.5, duration: 0.03),
+        .moveBy(x: clamped * 2, y: -clamped, duration: 0.05),
+        .moveBy(x: -clamped * 1.4, y: clamped * 0.6, duration: 0.04),
+        .move(to: .zero, duration: 0.04),
+      ]),
+      withKey: "screenShake"
+    )
   }
 
   private func impactFlash(color: SKColor) {
@@ -695,7 +814,14 @@ final class GameScene: SKScene {
   private func moveGesture(to point: CGPoint) {
     if draggingPhantom {
       inputRouter.movePointer(to: normalizedPoint(point))
-      if let previous = gestureLastPoint { drawBladeTrail(from: previous, to: point) }
+      if let previous = gestureLastPoint {
+        let dx = point.x - previous.x
+        let dy = point.y - previous.y
+        if dx * dx + dy * dy > 4 {
+          lastSwipeAngle = atan2(dy, dx)
+        }
+        drawBladeTrail(from: previous, to: point)
+      }
     }
     gestureLastPoint = point
   }
@@ -813,18 +939,49 @@ final class GameScene: SKScene {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-      guard let touch = touches.first else { return }
-      beginGesture(at: touch.location(in: self), timestamp: touch.timestamp)
+      for touch in touches {
+        let location = touch.location(in: self)
+        let id = ObjectIdentifier(touch)
+        let isPrimary = activeTouches.isEmpty
+        activeTouches[id] = location
+        if isPrimary {
+          beginGesture(at: location, timestamp: touch.timestamp)
+        }
+      }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-      guard let touch = touches.first else { return }
-      moveGesture(to: touch.location(in: self))
+      for (index, touch) in touches.enumerated() {
+        let location = touch.location(in: self)
+        let id = ObjectIdentifier(touch)
+        let previous = activeTouches[id]
+        activeTouches[id] = location
+        if index == 0 {
+          moveGesture(to: location)
+        } else if let previous {
+          drawBladeTrail(from: previous, to: location)
+        }
+      }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-      guard let touch = touches.first else { return }
-      endGesture(at: touch.location(in: self), timestamp: touch.timestamp)
+      for touch in touches {
+        let id = ObjectIdentifier(touch)
+        activeTouches.removeValue(forKey: id)
+        if activeTouches.isEmpty {
+          endGesture(at: touch.location(in: self), timestamp: touch.timestamp)
+        }
+      }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+      for touch in touches {
+        activeTouches.removeValue(forKey: ObjectIdentifier(touch))
+      }
+      if activeTouches.isEmpty {
+        gestureLastPoint = nil
+        draggingPhantom = false
+      }
     }
   #endif
 
@@ -846,21 +1003,56 @@ final class GameScene: SKScene {
     #endif
   }
 
+  private func prepareHaptics() {
+    #if os(iOS)
+      guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+      hapticEngine = try? CHHapticEngine()
+      try? hapticEngine?.start()
+    #endif
+  }
+
   private func provideHitFeedback() {
     #if os(iOS)
       guard settings.vibrationEnabled else { return }
-      UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+      if !playTransientHaptic(intensity: 0.95, sharpness: 0.85) {
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+      }
     #endif
   }
 
   private func provideSuccessFeedback(combo: Int) {
     guard settings.vibrationEnabled else { return }
     #if os(iOS)
-      UIImpactFeedbackGenerator(style: combo >= 4 ? .heavy : .light).impactOccurred(
-        intensity: combo >= 4 ? 0.9 : 0.55
-      )
+      let intensity: Float = combo >= 4 ? 0.9 : 0.55
+      let sharpness: Float = combo >= 4 ? 0.75 : 0.45
+      if !playTransientHaptic(intensity: intensity, sharpness: sharpness) {
+        UIImpactFeedbackGenerator(style: combo >= 4 ? .heavy : .light).impactOccurred(
+          intensity: CGFloat(intensity)
+        )
+      }
     #endif
   }
+
+  #if os(iOS)
+    private func playTransientHaptic(intensity: Float, sharpness: Float) -> Bool {
+      guard let engine = hapticEngine,
+        CHHapticEngine.capabilitiesForHardware().supportsHaptics
+      else { return false }
+      let event = CHHapticEvent(
+        eventType: .hapticTransient,
+        parameters: [
+          CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+          CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+        ],
+        relativeTime: 0
+      )
+      guard let pattern = try? CHHapticPattern(events: [event], parameters: []),
+        let player = try? engine.makePlayer(with: pattern)
+      else { return false }
+      try? player.start(atTime: 0)
+      return true
+    }
+  #endif
 
   #if os(macOS)
     func handleApplicationPointerEvent(_ event: NSEvent) -> Bool {

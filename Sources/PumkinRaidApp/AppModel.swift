@@ -44,8 +44,10 @@ final class AppModel: ObservableObject {
   @Published private(set) var hasCompletedTutorial: Bool
   @Published private(set) var equippedAuraID: String
   @Published private(set) var dailyChallenge: DailyChallengeState
+  @Published private(set) var arcadeLoadout: ArcadeLoadout
   @Published private(set) var lastChallenge: RaidChallenge?
   private var leaderboardStore: LocalLeaderboardStore
+  private let arcadeLoadoutStore: ArcadeLoadoutStore
   private let scoreSubmitter: any CompetitiveScoreSubmitting
   weak var activeGameScene: GameScene?
 
@@ -65,6 +67,8 @@ final class AppModel: ObservableObject {
   ) {
     self.defaults = defaults
     self.scoreSubmitter = scoreSubmitter
+    arcadeLoadoutStore = ArcadeLoadoutStore(defaults: defaults)
+    arcadeLoadout = arcadeLoadoutStore.load()
     hasCompletedTutorial = defaults.bool(forKey: Self.tutorialKey)
     equippedAuraID = defaults.string(forKey: Self.auraKey) ?? "aura.none"
     dailyChallenge =
@@ -145,6 +149,12 @@ final class AppModel: ObservableObject {
       )
       progress.ectoplasm += reward
     }
+    arcadeLoadout.recordRun(
+      slicedCount: summary.statistics.destroyed,
+      peakCombo: summary.statistics.bestCombo,
+      score: summary.score
+    )
+    arcadeLoadoutStore.save(arcadeLoadout)
     scoreSubmitter.submit(summary)
     persistProfile()
     screen = .gameOver(
@@ -174,6 +184,14 @@ final class AppModel: ObservableObject {
   func captureChallenge(_ challenge: RaidChallenge) {
     lastChallenge = challenge
   }
+
+  #if os(iOS) || os(macOS) || os(tvOS)
+    func syncCloudLoadout(using store: any CloudKeyValueBacking = CloudSaveService.defaultStore) {
+      let merged = CloudSaveService.shared.sync(local: arcadeLoadout, using: store)
+      arcadeLoadout = merged
+      arcadeLoadoutStore.save(merged)
+    }
+  #endif
 
   func equip(_ item: CosmeticItem) {
     guard progress.unlockedCosmeticIDs.contains(item.id) else { return }

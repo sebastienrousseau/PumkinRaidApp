@@ -9,7 +9,7 @@
     func makeNSView(context: Context) -> KeyboardGameView {
       let view = KeyboardGameView(frame: .zero)
       view.ignoresSiblingOrder = true
-      view.preferredFramesPerSecond = 60
+      view.preferredFramesPerSecond = 120
       view.presentScene(scene)
       return view
     }
