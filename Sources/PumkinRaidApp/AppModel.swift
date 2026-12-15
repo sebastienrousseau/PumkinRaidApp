@@ -185,16 +185,13 @@ final class AppModel: ObservableObject {
     lastChallenge = challenge
   }
 
-  func syncCloudLoadout(using store: (any CloudKeyValueBacking)? = nil) {
-    let merged: ArcadeLoadout
-    if let store {
-      merged = CloudSaveService.shared.sync(local: arcadeLoadout, using: store)
-    } else {
-      merged = CloudSaveService.shared.sync(local: arcadeLoadout)
+  #if os(iOS) || os(macOS) || os(tvOS)
+    func syncCloudLoadout(using store: any CloudKeyValueBacking = CloudSaveService.defaultStore) {
+      let merged = CloudSaveService.shared.sync(local: arcadeLoadout, using: store)
+      arcadeLoadout = merged
+      arcadeLoadoutStore.save(merged)
     }
-    arcadeLoadout = merged
-    arcadeLoadoutStore.save(merged)
-  }
+  #endif
 
   func equip(_ item: CosmeticItem) {
     guard progress.unlockedCosmeticIDs.contains(item.id) else { return }

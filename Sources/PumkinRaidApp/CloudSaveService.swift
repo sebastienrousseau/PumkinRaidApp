@@ -17,15 +17,11 @@ final class CloudSaveService: Sendable {
   static let shared = CloudSaveService()
   static let loadoutKey = "PumkinRaidApp.cloud.arcadeLoadout.v1"
 
-  private init() {}
+  #if os(iOS) || os(macOS) || os(tvOS)
+    static var defaultStore: any CloudKeyValueBacking { NSUbiquitousKeyValueStore.default }
+  #endif
 
-  func sync(local: ArcadeLoadout) -> ArcadeLoadout {
-    #if os(iOS) || os(macOS) || os(tvOS)
-      return sync(local: local, using: NSUbiquitousKeyValueStore.default)
-    #else
-      return local
-    #endif
-  }
+  private init() {}
 
   func sync(local: ArcadeLoadout, using store: any CloudKeyValueBacking) -> ArcadeLoadout {
     store.synchronize()
