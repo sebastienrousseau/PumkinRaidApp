@@ -129,14 +129,19 @@ private final class LinuxGameApp {
       case SDL_KEYUP:
         handleKey(event.key.keysym.sym, pressed: false)
       case SDL_MOUSEBUTTONDOWN:
+        if gameOverShown {
+          restart(mode: modes[modeIndex])
+          break
+        }
         if event.button.button == UInt8(SDL_BUTTON_LEFT) {
           let point = normalized(x: event.button.x, y: event.button.y)
           pointerDown = true
           lastPointer = point
+          // Blade slicing must not teleport the ghost into falling pumpkins.
           inputRouter.beginPointer(
             at: point,
             timestamp: Double(SDL_GetTicks()) / 1_000.0,
-            controlsGhost: true
+            controlsGhost: false
           )
         }
       case SDL_MOUSEMOTION:
@@ -355,9 +360,9 @@ private final class LinuxGameApp {
       )
     }
 
-    // Minimal top HUD life bars.
-    let maxBarWidth = max(1, min(20, state.session.lives))
-    for i in 0..<maxBarWidth {
+    // Minimal top HUD life pips (draw 0 pips when lives == 0).
+    let pipCount = max(0, min(20, state.session.lives))
+    for i in 0..<pipCount {
       var pip = SDL_Rect(x: 16 + Int32(i * 18), y: 14, w: 12, h: 12)
       SDL_SetRenderDrawColor(renderer, 255, 92, 92, 255)
       SDL_RenderFillRect(renderer, &pip)
@@ -376,6 +381,25 @@ private final class LinuxGameApp {
         SDL_SetRenderDrawColor(renderer, 96, 224, 255, 255)
       }
       SDL_RenderFillRect(renderer, &staminaFill)
+    }
+
+    // Clear visual Game Over overlay (click or press R to restart).
+    if gameOverShown {
+      var backdrop = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+      SDL_SetRenderDrawColor(renderer, 28, 6, 12, 170)
+      SDL_RenderFillRect(renderer, &backdrop)
+      let cardW = min(360, windowWidth - 64)
+      let cardH: Int32 = 120
+      var card = SDL_Rect(
+        x: (windowWidth - cardW) / 2,
+        y: (windowHeight - cardH) / 2,
+        w: cardW,
+        h: cardH
+      )
+      SDL_SetRenderDrawColor(renderer, 180, 38, 48, 220)
+      SDL_RenderFillRect(renderer, &card)
+      SDL_SetRenderDrawColor(renderer, 255, 220, 180, 255)
+      SDL_RenderDrawRect(renderer, &card)
     }
 
     SDL_RenderPresent(renderer)
