@@ -82,6 +82,8 @@ final class GameScene: SKScene {
     private let motionManager = CMMotionManager()
     private var motionIntent = Vector2.zero
     private var hapticEngine: CHHapticEngine?
+  #endif
+  #if os(iOS) || os(tvOS)
     private var activeTouches: [ObjectIdentifier: CGPoint] = [:]
   #endif
 
