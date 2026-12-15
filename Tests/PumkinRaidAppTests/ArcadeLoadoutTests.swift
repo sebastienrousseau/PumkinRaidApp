@@ -195,5 +195,9 @@ final class ArcadeLoadoutTests: XCTestCase {
     XCTAssertEqual(model.arcadeLoadout.bladeStyle, .emberKatana)
     model.equipDojo(.crystalCrypt)
     XCTAssertEqual(model.arcadeLoadout.dojoTheme, .crystalCrypt)
+
+    let fallback = ArcadeLoadout(equippedBladeID: "unknown", equippedDojoID: "unknown")
+    XCTAssertEqual(fallback.bladeStyle, .classic)
+    XCTAssertEqual(fallback.dojoTheme, .graveyardMoon)
   }
 }
