@@ -363,6 +363,21 @@ private final class LinuxGameApp {
       SDL_RenderFillRect(renderer, &pip)
     }
 
+    // Blade stamina bar (cyan when ready, red while overheated).
+    var staminaBg = SDL_Rect(x: 16, y: 34, w: 120, h: 8)
+    SDL_SetRenderDrawColor(renderer, 30, 34, 52, 220)
+    SDL_RenderFillRect(renderer, &staminaBg)
+    let fillW = Int32((120.0 * min(1.0, max(0.0, simulation.bladeEnergy))).rounded())
+    if fillW > 0 {
+      var staminaFill = SDL_Rect(x: 16, y: 34, w: fillW, h: 8)
+      if simulation.bladeOverheated {
+        SDL_SetRenderDrawColor(renderer, 255, 72, 72, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 96, 224, 255, 255)
+      }
+      SDL_RenderFillRect(renderer, &staminaFill)
+    }
+
     SDL_RenderPresent(renderer)
   }
 
@@ -378,6 +393,7 @@ private final class LinuxGameApp {
     } else if simulation.arcadePower.isDoubleScore {
       status += " [2X SCORE]"
     }
+    if simulation.bladeOverheated { status += " [OVERHEATED]" }
     if state.isPaused { status += " [PAUSED]" }
     if gameOverShown { status += " [GAME OVER - press R]" }
     let title =
