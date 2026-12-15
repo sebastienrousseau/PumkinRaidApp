@@ -15,7 +15,8 @@ RPM_TOP="$(mktemp -d)"
 trap 'rm -rf "$RPM_TOP"' EXIT
 mkdir -p "$RPM_TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS} "$OUT_DIR"
 
-rpmbuild -bb "$SPEC" \
+# SwiftPM embeds /usr/lib/swift/linux:$ORIGIN on Linux binaries; allow 0x0008 in check-rpaths.
+QA_RPATHS=8 rpmbuild -bb "$SPEC" \
   --define "_topdir $RPM_TOP" \
   --define "_version $VERSION" \
   --define "_binary_path $(realpath "$BINARY")" \

@@ -20,3 +20,7 @@ install -Dm644 %{_icon_path} %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/
 %{_bindir}/pumkin-raid
 %{_datadir}/applications/pumkin-raid.desktop
 %{_datadir}/icons/hicolor/256x256/apps/pumkin-raid.png
+
+%changelog
+* Tue Dec 15 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com> - 0.0.6-1
+- Initial native Linux SDL2 package release.
