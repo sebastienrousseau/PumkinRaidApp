@@ -30,12 +30,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libcurl4-openssl-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev pkg-config binutils
 
-      - name: Install Swift 6.2
+      - name: Install Swift from .swift-version
         run: |
           curl -fsSL -O "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
           tar zxf "swiftly-$(uname -m).tar.gz"
           ./swiftly init --assume-yes --no-modify-profile --skip-install
-          "$HOME/.local/share/swiftly/bin/swiftly" install 6.2
+          "$HOME/.local/share/swiftly/bin/swiftly" install
           rm -f swiftly swiftly-*.tar.gz
           echo "$HOME/.local/share/swiftly/bin" >> "$GITHUB_PATH"
 
