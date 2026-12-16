@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sebastienrousseau/GameEngineLib.git",
       "state" : {
-        "revision" : "d7756122181c71eeec2512c7e41936405ad14e42",
-        "version" : "0.0.9"
+        "revision" : "895cfb44b9066b2d66f7bc0113f5002e772d55e5",
+        "version" : "0.0.17"
       }
     }
   ],

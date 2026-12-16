@@ -27,6 +27,21 @@ private struct TrailSegment {
   let from: Vector2
   let to: Vector2
   var life: Double
+  var width: Double = 1.0
+}
+
+private struct GhostEcho {
+  let x: Double
+  let y: Double
+  let tilt: Double
+  var life: Double
+}
+
+private struct CutFlash {
+  let x: Double
+  let y: Double
+  let angle: Double
+  var life: Double
 }
 
 private struct SplitHalf {
@@ -83,6 +98,35 @@ private struct ScoreEntry: Codable, Equatable {
 
 private struct LeaderboardStore: Codable {
   var modes: [String: [ScoreEntry]] = [:]
+  var totalSliced: Int = 0
+  var totalParries: Int = 0
+  var bestBlitz: Int = 0
+  var selectedBladeIndex: Int = 0
+  var selectedDojoIndex: Int = 0
+  var hoverSliceEnabled: Bool = false
+  var reducedShake: Bool = false
+  var highContrastMode: Bool = false
+
+  enum CodingKeys: String, CodingKey {
+    case modes, totalSliced, totalParries, bestBlitz
+    case selectedBladeIndex, selectedDojoIndex
+    case hoverSliceEnabled, reducedShake, highContrastMode
+  }
+
+  init() {}
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    modes = (try? c.decode([String: [ScoreEntry]].self, forKey: .modes)) ?? [:]
+    totalSliced = (try? c.decode(Int.self, forKey: .totalSliced)) ?? 0
+    totalParries = (try? c.decode(Int.self, forKey: .totalParries)) ?? 0
+    bestBlitz = (try? c.decode(Int.self, forKey: .bestBlitz)) ?? 0
+    selectedBladeIndex = (try? c.decode(Int.self, forKey: .selectedBladeIndex)) ?? 0
+    selectedDojoIndex = (try? c.decode(Int.self, forKey: .selectedDojoIndex)) ?? 0
+    hoverSliceEnabled = (try? c.decode(Bool.self, forKey: .hoverSliceEnabled)) ?? false
+    reducedShake = (try? c.decode(Bool.self, forKey: .reducedShake)) ?? false
+    highContrastMode = (try? c.decode(Bool.self, forKey: .highContrastMode)) ?? false
+  }
 
   static func key(for mode: FruitNinjaMode) -> String {
     switch mode {
@@ -100,14 +144,108 @@ private struct LeaderboardStore: Codable {
     modes[Self.key(for: mode)] ?? []
   }
 
+  func isBladeUnlocked(_ index: Int) -> Bool {
+    let thresholds = [0, 30, 80, 150]
+    guard index >= 0 && index < thresholds.count else { return false }
+    return totalSliced >= thresholds[index] || (index == 1 && totalParries >= 1)
+  }
+
+  func isDojoUnlocked(_ index: Int) -> Bool {
+    let thresholds = [0, 40, 120]
+    guard index >= 0 && index < thresholds.count else { return false }
+    return totalSliced >= thresholds[index]
+  }
+
+  var currentBlade: BladeStyle {
+    let all = BladeStyle.allCases
+    let idx = max(0, min(all.count - 1, selectedBladeIndex))
+    return isBladeUnlocked(idx) ? all[idx] : .classic
+  }
+
+  var currentDojo: DojoTheme {
+    let all = DojoTheme.allCases
+    let idx = max(0, min(all.count - 1, selectedDojoIndex))
+    return isDojoUnlocked(idx) ? all[idx] : .graveyardMoon
+  }
+
+  var bladeAccent: (UInt8, UInt8, UInt8) {
+    switch currentBlade {
+    case .classic: (55, 245, 165)
+    case .moonlightEdge: (110, 225, 255)
+    case .emberKatana: (255, 155, 55)
+    case .spiritFan: (205, 130, 255)
+    }
+  }
+
+  var bladeLabel: String {
+    switch currentBlade {
+    case .classic: "ECTO BLADE"
+    case .moonlightEdge: "MOON EDGE"
+    case .emberKatana: "EMBER BLADE"
+    case .spiritFan: "SPIRIT FAN"
+    }
+  }
+
+  var dojoLabel: String {
+    switch currentDojo {
+    case .graveyardMoon: "GRAVEYARD"
+    case .autumnLantern: "LANTERN (+12)"
+    case .crystalCrypt: "CRYPT (+15)"
+    }
+  }
+
+  mutating func cycleBlade() {
+    let count = BladeStyle.allCases.count
+    for step in 1...count {
+      let candidate = (selectedBladeIndex + step) % count
+      if isBladeUnlocked(candidate) {
+        selectedBladeIndex = candidate
+        return
+      }
+    }
+  }
+
+  mutating func cycleDojo() {
+    let count = DojoTheme.allCases.count
+    for step in 1...count {
+      let candidate = (selectedDojoIndex + step) % count
+      if isDojoUnlocked(candidate) {
+        selectedDojoIndex = candidate
+        return
+      }
+    }
+  }
+
+  func nextUnlockSummary() -> String {
+    let bladeTargets: [(Int, String)] = [
+      (30, "MOON EDGE"), (80, "EMBER BLADE"), (150, "SPIRIT FAN"),
+    ]
+    for (req, name) in bladeTargets where totalSliced < req {
+      return "NEXT UNLOCK: \(req - totalSliced) SLICES -> \(name)"
+    }
+    return "ALL BLADES & DOJOS UNLOCKED!"
+  }
+
+  func missionProgressLine() -> String {
+    let m1 = modes.values.flatMap { $0 }.contains { $0.combo >= 3 } ? "DONE" : "0/1"
+    let m2 = totalParries >= 1 ? "DONE" : "0/1"
+    let m3 = bestBlitz >= 2 ? "DONE" : "0/1"
+    return "MISSIONS: 3X COMBO [\(m1)] • PARRY BOMB [\(m2)] • BLITZ [\(m3)]"
+  }
+
   mutating func record(
     mode: FruitNinjaMode,
     score: Int,
     sliced: Int,
-    combo: Int
+    combo: Int,
+    parries: Int,
+    blitz: Int
   ) -> Bool {
     let key = Self.key(for: mode)
     let prevBest = bestScore(for: mode)
+    totalSliced += sliced
+    totalParries += parries
+    bestBlitz = max(bestBlitz, blitz)
     var list = modes[key] ?? []
     list.append(ScoreEntry(score: score, sliced: sliced, combo: combo))
     list.sort {
@@ -135,9 +273,12 @@ private final class FruitNinjaLinuxApp {
   private var primaryButtonTex: ManagedTexture?
   private var secondaryButtonTex: ManagedTexture?
   private var phantomTex: ManagedTexture?
+  private var phantomWieldingTex: ManagedTexture?
+  private var ghostHandTex: ManagedTexture?
   private var ectoplasmBladeTex: ManagedTexture?
   private var bombTex: ManagedTexture?
   private var powerOrbTex: ManagedTexture?
+  private var modeRingTex: ManagedTexture?
   private var pumpkinTextures: [ManagedTexture] = []
   private var sweetTextures: [ManagedTexture] = []
   private var pieceTextures: [ManagedTexture] = []
@@ -148,14 +289,27 @@ private final class FruitNinjaLinuxApp {
   private var explodeSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var dingSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var screamSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var fuseSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var fuseChannel: Int32 = -1
+  private var sliceChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
   private var comboChimeChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
   private var comboPitchBuffers: [UnsafeMutablePointer<UInt8>] = []
   private var audioReady = false
   private var isMuted = false
   private var whooshCooldown = 0.0
+  private var gameController: OpaquePointer?
+  private var padAxisX = 0.0
+  private var padAxisY = 0.0
+  private var padSlashing = false
+  private var padCursor = Vector2(x: 0.5, y: 0.65)
+  private var runParries = 0
+  private var runBestBlitz = 0
+  private var lastCountdownSecond = -1
 
   private var running = true
   private var isPaused = false
+  private var showHowToPlay = false
+  private var showDojoModal = false
   private var gameOverClock = 0.0
   private var windowWidth: Int32 = 1_120
   private var windowHeight: Int32 = 720
@@ -179,6 +333,10 @@ private final class FruitNinjaLinuxApp {
   private var halves: [SplitHalf] = []
   private var splatters: [SplatterDecal] = []
   private var callouts: [FloatingCallout] = []
+  private var ghostEchoes: [GhostEcho] = []
+  private var cutFlashes: [CutFlash] = []
+  private var ghostEchoCooldown = 0.0
+  private var showedFirstBombTip = false
   private var hitStopRemaining = 0.0
   private var shakeRemaining = 0.0
   private var shakeIntensity = 0.0
@@ -210,13 +368,7 @@ private final class FruitNinjaLinuxApp {
     return decoded
   }
 
-  private func recordCurrentScore() -> Bool {
-    let isNewBest = leaderboard.record(
-      mode: engine.mode,
-      score: engine.score,
-      sliced: engine.slicedCount,
-      combo: engine.bestCombo
-    )
+  private func saveLeaderboard() {
     let url = Self.scoresFileURL()
     try? FileManager.default.createDirectory(
       at: url.deletingLastPathComponent(),
@@ -225,6 +377,18 @@ private final class FruitNinjaLinuxApp {
     if let encoded = try? JSONEncoder().encode(leaderboard) {
       try? encoded.write(to: url, options: .atomic)
     }
+  }
+
+  private func recordCurrentScore() -> Bool {
+    let isNewBest = leaderboard.record(
+      mode: engine.mode,
+      score: engine.score,
+      sliced: engine.slicedCount,
+      combo: engine.bestCombo,
+      parries: runParries,
+      blitz: runBestBlitz
+    )
+    saveLeaderboard()
     return isNewBest
   }
 
@@ -242,7 +406,9 @@ private final class FruitNinjaLinuxApp {
   }
 
   func run() -> Int32 {
-    guard SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS) == 0 else {
+    guard
+      SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) == 0
+    else {
       logError("SDL_Init failed: \(String(cString: SDL_GetError()))")
       return 1
     }
@@ -259,8 +425,13 @@ private final class FruitNinjaLinuxApp {
       Mix_AllocateChannels(24)
     }
     defer {
+      if let gameController { SDL_GameControllerClose(gameController) }
       freeAudio()
       if audioReady { Mix_CloseAudio() }
+    }
+    for i in 0..<SDL_NumJoysticks() where SDL_IsGameController(i) == SDL_TRUE {
+      gameController = SDL_GameControllerOpen(i)
+      if gameController != nil { break }
     }
 
     let flags = SDL_WINDOW_SHOWN.rawValue | SDL_WINDOW_RESIZABLE.rawValue
@@ -310,6 +481,8 @@ private final class FruitNinjaLinuxApp {
       animationClock += dt
 
       pollEvents()
+      updateGamepadInput(dt: dt)
+      updateBombFuseAndMusicVolume()
 
       if whooshCooldown > 0 {
         whooshCooldown = max(0, whooshCooldown - dt)
@@ -324,6 +497,13 @@ private final class FruitNinjaLinuxApp {
           } else {
             let events = engine.step(deltaTime: dt, ghostPosition: ghostPos)
             handleEvents(events)
+            if let rem = engine.remainingSeconds {
+              let sec = Int(ceil(rem))
+              if sec <= 10 && sec > 0 && sec != lastCountdownSecond {
+                lastCountdownSecond = sec
+                playSFX(dingSFX)
+              }
+            }
           }
           updateGhost(dt: dt)
           if shakeRemaining > 0 {
@@ -383,9 +563,12 @@ private final class FruitNinjaLinuxApp {
     phantomTex =
       loadTexture(hdDir + "/phantom-hd.png", renderer: renderer)
       ?? loadTexture(imgDir + "/phantom.png", renderer: renderer)
+    phantomWieldingTex = loadTexture(hdDir + "/phantom-wielding-hd.png", renderer: renderer)
+    ghostHandTex = loadTexture(hdDir + "/ghost-hand-hd.png", renderer: renderer)
     ectoplasmBladeTex = loadTexture(hdDir + "/ectoplasm-blade-hd.png", renderer: renderer)
     bombTex = loadTexture(hdDir + "/bomb-hd.png", renderer: renderer)
     powerOrbTex = loadTexture(hdDir + "/power-orb-hd.png", renderer: renderer)
+    modeRingTex = loadTexture(hdDir + "/mode-ring-hd.png", renderer: renderer)
 
     if let hdPumpkin = loadTexture(hdDir + "/pumpkin-hd.png", renderer: renderer) {
       pumpkinTextures.append(hdPumpkin)
@@ -435,17 +618,46 @@ private final class FruitNinjaLinuxApp {
       explodeSFX = Mix_LoadWAV(audioDir + "/explode.wav")
       dingSFX = Mix_LoadWAV(audioDir + "/ding.wav")
       screamSFX = Mix_LoadWAV(audioDir + "/female_scream.wav")
-      buildComboPitchChimes(from: dingSFX)
+      comboChimeChunks = buildPitchChunks(from: dingSFX, semitones: [0, 2, 4, 7, 12])
+      sliceChunks = buildPitchChunks(from: sliceSFX, semitones: [-1.1, 0, 1.1])
+      fuseSFX = buildFuseSizzleChunk()
     }
   }
 
-  private func buildComboPitchChimes(from base: UnsafeMutablePointer<Mix_Chunk>?) {
-    guard let base, let srcRaw = base.pointee.abuf else { return }
+  private func buildFuseSizzleChunk() -> UnsafeMutablePointer<Mix_Chunk>? {
+    let frames = 20_000
+    let bytes = frames * 4
+    let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: bytes)
+    let dst = UnsafeMutableRawPointer(buf).bindMemory(to: Int16.self, capacity: frames * 2)
+    var rng = SwiftCore.SeededRandomNumberGenerator(seed: 0xF05E)
+    var prev = 0.0
+    for i in 0..<frames {
+      let white = (rng.nextDouble() * 2.0 - 1.0)
+      let hp = white - prev * 0.82
+      prev = white
+      let sample = Int16(max(-32_767, min(32_767, Int(hp * 1_650.0))))
+      dst[i * 2] = sample
+      dst[i * 2 + 1] = sample
+    }
+    guard let chunk = Mix_QuickLoad_RAW(buf, UInt32(bytes)) else {
+      buf.deallocate()
+      return nil
+    }
+    comboPitchBuffers.append(buf)
+    Mix_VolumeChunk(chunk, 42)
+    return chunk
+  }
+
+  private func buildPitchChunks(
+    from base: UnsafeMutablePointer<Mix_Chunk>?,
+    semitones: [Double]
+  ) -> [UnsafeMutablePointer<Mix_Chunk>] {
+    guard let base, let srcRaw = base.pointee.abuf else { return [] }
     let byteCount = Int(base.pointee.alen)
     let sampleFrames = byteCount / 4  // Stereo 16-bit (2ch * 2bytes)
-    guard sampleFrames > 16 else { return }
+    guard sampleFrames > 16 else { return [] }
     let src = UnsafeRawPointer(srcRaw).bindMemory(to: Int16.self, capacity: sampleFrames * 2)
-    let semitones: [Double] = [0, 2, 4, 7, 12]
+    var out: [UnsafeMutablePointer<Mix_Chunk>] = []
     for st in semitones {
       let ratio = pow(2.0, st / 12.0)
       let outFrames = max(16, Int(Double(sampleFrames) / ratio))
@@ -466,11 +678,12 @@ private final class FruitNinjaLinuxApp {
       }
       if let chunk = Mix_QuickLoad_RAW(buf, UInt32(outBytes)) {
         comboPitchBuffers.append(buf)
-        comboChimeChunks.append(chunk)
+        out.append(chunk)
       } else {
         buf.deallocate()
       }
     }
+    return out
   }
 
   private func loadTexture(_ path: String, renderer: OpaquePointer) -> ManagedTexture? {
@@ -488,8 +701,8 @@ private final class FruitNinjaLinuxApp {
   private func freeTexturesAndFonts() {
     let singles: [ManagedTexture?] = [
       backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex,
-      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, ectoplasmBladeTex,
-      bombTex, powerOrbTex,
+      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, phantomWieldingTex, ghostHandTex, ectoplasmBladeTex,
+      bombTex, powerOrbTex, modeRingTex,
     ]
     var seen = Set<OpaquePointer>()
     for case let tex? in singles where seen.insert(tex.pointer).inserted {
@@ -508,12 +721,19 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func freeAudio() {
+    if audioReady {
+      Mix_HaltChannel(-1)
+      Mix_HaltMusic()
+    }
     if let music { Mix_FreeMusic(music) }
     [sliceSFX, whooshSFX, explodeSFX, dingSFX, screamSFX].compactMap { $0 }.forEach {
       Mix_FreeChunk($0)
     }
+    if let fuseSFX { Mix_FreeChunk(fuseSFX) }
     for chunk in comboChimeChunks { Mix_FreeChunk(chunk) }
+    for chunk in sliceChunks { Mix_FreeChunk(chunk) }
     for buf in comboPitchBuffers { buf.deallocate() }
+    sliceChunks.removeAll()
     comboChimeChunks.removeAll()
     comboPitchBuffers.removeAll()
   }
@@ -544,12 +764,24 @@ private final class FruitNinjaLinuxApp {
     if audioReady && !isMuted {
       Mix_VolumeMusic(72)
     }
+    runParries = 0
+    runBestBlitz = 0
+    lastCountdownSecond = -1
     let seed = UInt64(Date().timeIntervalSince1970 * 1_000_000)
-    engine = FruitSliceEngine(seed: seed, mode: mode)
+    engine = FruitSliceEngine(
+      seed: seed,
+      mode: mode,
+      blade: leaderboard.currentBlade,
+      dojo: leaderboard.currentDojo
+    )
     trails.removeAll(keepingCapacity: true)
     halves.removeAll(keepingCapacity: true)
     splatters.removeAll(keepingCapacity: true)
     callouts.removeAll(keepingCapacity: true)
+    ghostEchoes.removeAll(keepingCapacity: true)
+    cutFlashes.removeAll(keepingCapacity: true)
+    ghostEchoCooldown = 0
+    showedFirstBombTip = false
     hitStopRemaining = 0
     shakeRemaining = 0
     pointerDown = false
@@ -562,11 +794,67 @@ private final class FruitNinjaLinuxApp {
 
   private func updateGhost(dt: Double) {
     let ease = min(1.0, dt * 16.0)
-    let dx = ghostTarget.x - ghostPos.x
-    let dy = ghostTarget.y - ghostPos.y
+    let reachOffset = ectoplasmSlashGlow > 0.20 ? 0.065 * ectoplasmSlashGlow : 0.0
+    let aimedX = min(0.96, max(0.04, ghostTarget.x - cos(ectoplasmSlashAngle) * reachOffset))
+    let aimedY = min(0.94, max(0.06, ghostTarget.y - sin(ectoplasmSlashAngle) * reachOffset))
+    let dx = aimedX - ghostPos.x
+    let dy = aimedY - ghostPos.y
     ghostPos = Vector2(x: ghostPos.x + dx * ease, y: ghostPos.y + dy * ease)
     let desiredTilt = min(22.0, max(-22.0, dx * 260.0))
     ghostTilt += (desiredTilt - ghostTilt) * min(1.0, dt * 12.0)
+  }
+
+  private func updateGamepadInput(dt: Double) {
+    let mag = hypot(padAxisX, padAxisY)
+    guard mag > 0.16 else { return }
+    let speed = 1.35
+    let next = Vector2(
+      x: min(0.98, max(0.02, padCursor.x + padAxisX * speed * dt)),
+      y: min(0.96, max(0.04, padCursor.y + padAxisY * speed * dt))
+    )
+    let prev = padCursor
+    padCursor = next
+    mouseX = Int32(next.x * Double(windowWidth))
+    mouseY = Int32(next.y * Double(windowHeight))
+    if !isPaused { ghostTarget = next }
+    guard padSlashing else { return }
+    let dx = next.x - prev.x
+    let dy = next.y - prev.y
+    let dist = hypot(dx, dy)
+    if dist >= 0.0065 {
+      let freshFlick = ectoplasmSlashGlow < 0.35 || dist >= 0.032
+      ectoplasmSlashAngle = atan2(dy, dx)
+      ectoplasmSlashGlow = 1.0
+      trails.append(
+        TrailSegment(from: prev, to: next, life: 0.20, width: min(3.2, max(1.0, dist * 46.0)))
+      )
+      if screen == .menu, !showHowToPlay, !showDojoModal {
+        checkMenuSlice(from: prev, to: next)
+      } else if screen == .playing, !isPaused {
+        handleEvents(engine.slice(from: prev, to: next, isFreshFlick: freshFlick))
+      }
+    }
+  }
+
+  private func updateBombFuseAndMusicVolume() {
+    guard audioReady else { return }
+    let hasBomb =
+      screen == .playing && !isPaused && !isMuted
+      && engine.items.contains(where: { $0.kind == .bomb })
+    if hasBomb {
+      if fuseChannel < 0, let fuseSFX {
+        fuseChannel = Mix_PlayChannel(-1, fuseSFX, -1)
+      }
+    } else if fuseChannel >= 0 {
+      Mix_HaltChannel(fuseChannel)
+      fuseChannel = -1
+    }
+    if !isMuted {
+      let highEnergy =
+        screen == .playing && !isPaused
+        && (engine.powerState.isFrenzy || engine.soulFeverRemaining > 0)
+      Mix_VolumeMusic(isPaused ? 24 : (highEnergy ? 98 : 72))
+    }
   }
 
   private func pollEvents() {
@@ -579,9 +867,40 @@ private final class FruitNinjaLinuxApp {
         if event.window.event == UInt8(SDL_WINDOWEVENT_SIZE_CHANGED.rawValue) {
           windowWidth = max(640, event.window.data1)
           windowHeight = max(420, event.window.data2)
+        } else if event.window.event == UInt8(SDL_WINDOWEVENT_FOCUS_LOST.rawValue)
+          || event.window.event == UInt8(SDL_WINDOWEVENT_MINIMIZED.rawValue),
+          screen == .playing, !isPaused
+        {
+          setPaused(true)
         }
       case SDL_KEYDOWN:
         handleKey(event.key.keysym.sym)
+      case SDL_CONTROLLERDEVICEADDED:
+        if gameController == nil {
+          gameController = SDL_GameControllerOpen(event.cdevice.which)
+        }
+      case SDL_CONTROLLERAXISMOTION:
+        let axis = SDL_GameControllerAxis(Int32(event.caxis.axis))
+        let val = Double(event.caxis.value) / 32_767.0
+        if axis == SDL_CONTROLLER_AXIS_LEFTX {
+          padAxisX = abs(val) > 0.15 ? val : 0.0
+        } else if axis == SDL_CONTROLLER_AXIS_LEFTY {
+          padAxisY = abs(val) > 0.15 ? val : 0.0
+        } else if axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT {
+          padSlashing = val > 0.25
+        }
+      case SDL_CONTROLLERBUTTONDOWN:
+        let btn = SDL_GameControllerButton(Int32(event.cbutton.button))
+        if btn == SDL_CONTROLLER_BUTTON_A || btn == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER {
+          padSlashing = true
+        } else if btn == SDL_CONTROLLER_BUTTON_START && screen == .playing {
+          setPaused(!isPaused)
+        }
+      case SDL_CONTROLLERBUTTONUP:
+        let btn = SDL_GameControllerButton(Int32(event.cbutton.button))
+        if btn == SDL_CONTROLLER_BUTTON_A || btn == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER {
+          padSlashing = false
+        }
       case SDL_MOUSEBUTTONDOWN:
         if event.button.button == UInt8(SDL_BUTTON_LEFT) {
           let x = event.button.x
@@ -610,41 +929,48 @@ private final class FruitNinjaLinuxApp {
         if !isPaused {
           ghostTarget = point
         }
-        if screen == .menu, pointerDown {
+        if screen == .menu, !showHowToPlay, !showDojoModal, pointerDown {
           if let previous = lastPointer {
             let dx = point.x - previous.x
             let dy = point.y - previous.y
             let dist = hypot(dx, dy)
-            if dist > 0.008 {
+            if dist >= 0.0065 {
               ectoplasmSlashAngle = atan2(dy, dx)
               ectoplasmSlashGlow = 1.0
               trails.append(TrailSegment(from: previous, to: point, life: 0.20))
               checkMenuSlice(from: previous, to: point)
+              if dist > 0.048 && whooshCooldown <= 0 {
+                playSFX(whooshSFX, at: point)
+                whooshCooldown = 0.16
+              }
+              lastPointer = point
             }
-            if dist > 0.048 && whooshCooldown <= 0 {
-              playSFX(whooshSFX, at: point)
-              whooshCooldown = 0.16
-            }
+          } else {
+            lastPointer = point
           }
-          lastPointer = point
-        } else if screen == .playing, !isPaused, pointerDown {
+        } else if screen == .playing, !isPaused, (pointerDown || leaderboard.hoverSliceEnabled) {
           if let previous = lastPointer {
             let dx = point.x - previous.x
             let dy = point.y - previous.y
             let dist = hypot(dx, dy)
-            if dist > 0.006 {
+            let minDist = pointerDown ? 0.0065 : 0.014
+            if dist >= minDist {
+              let freshFlick = ectoplasmSlashGlow < 0.35 || dist >= 0.032
               ectoplasmSlashAngle = atan2(dy, dx)
               ectoplasmSlashGlow = 1.0
+              if dist > 0.048 && whooshCooldown <= 0 {
+                playSFX(whooshSFX, at: point)
+                whooshCooldown = 0.16
+              }
+              let speedWidth = min(3.2, max(1.0, dist * 46.0))
+              trails.append(TrailSegment(from: previous, to: point, life: 0.20, width: speedWidth))
+              let events = engine.slice(from: previous, to: point, isFreshFlick: freshFlick)
+              handleEvents(events)
+              lastPointer = point
             }
-            if dist > 0.048 && whooshCooldown <= 0 {
-              playSFX(whooshSFX, at: point)
-              whooshCooldown = 0.16
-            }
-            trails.append(TrailSegment(from: previous, to: point, life: 0.20))
-            let events = engine.slice(from: previous, to: point)
-            handleEvents(events)
+          } else {
+            lastPointer = point
           }
-          lastPointer = point
         }
       case SDL_MOUSEBUTTONUP:
         if event.button.button == UInt8(SDL_BUTTON_LEFT) {
@@ -688,10 +1014,23 @@ private final class FruitNinjaLinuxApp {
     case SDL_Keycode(SDLK_ESCAPE.rawValue), SDL_Keycode(SDLK_p.rawValue):
       if screen == .playing {
         setPaused(!isPaused)
+      } else if screen == .menu && (showHowToPlay || showDojoModal) {
+        showHowToPlay = false
+        showDojoModal = false
       } else if screen == .gameOver, key == SDL_Keycode(SDLK_ESCAPE.rawValue) {
         screen = .menu
       } else if screen == .menu, key == SDL_Keycode(SDLK_ESCAPE.rawValue) {
         running = false
+      }
+    case SDL_Keycode(SDLK_h.rawValue):
+      if screen == .menu {
+        showDojoModal = false
+        showHowToPlay.toggle()
+      }
+    case SDL_Keycode(SDLK_o.rawValue):
+      if screen == .menu {
+        showHowToPlay = false
+        showDojoModal.toggle()
       }
     case SDL_Keycode(SDLK_q.rawValue):
       if screen == .playing && isPaused {
@@ -700,6 +1039,25 @@ private final class FruitNinjaLinuxApp {
       }
     case SDL_Keycode(SDLK_m.rawValue):
       toggleMute()
+    case SDL_Keycode(SDLK_b.rawValue):
+      if screen == .menu {
+        leaderboard.cycleBlade()
+        saveLeaderboard()
+      }
+    case SDL_Keycode(SDLK_d.rawValue):
+      if screen == .menu {
+        leaderboard.cycleDojo()
+        saveLeaderboard()
+      }
+    case SDL_Keycode(SDLK_c.rawValue):
+      leaderboard.hoverSliceEnabled.toggle()
+      saveLeaderboard()
+    case SDL_Keycode(SDLK_v.rawValue):
+      leaderboard.reducedShake.toggle()
+      saveLeaderboard()
+    case SDL_Keycode(SDLK_x.rawValue):
+      leaderboard.highContrastMode.toggle()
+      saveLeaderboard()
     case SDL_Keycode(SDLK_r.rawValue), SDL_Keycode(SDLK_RETURN.rawValue):
       if screen != .playing || isPaused {
         startRun(mode: selectedMode)
@@ -723,30 +1081,39 @@ private final class FruitNinjaLinuxApp {
     Int32((Double(value) * uiScale()).rounded())
   }
 
+  private func menuUtilityRects() -> (dojo: SDL_Rect, help: SDL_Rect) {
+    let pillW = sc(168)
+    let pillH = sc(46)
+    let y = sc(20)
+    let help = SDL_Rect(x: windowWidth - sc(24) - pillW, y: y, w: pillW, h: pillH)
+    let dojo = SDL_Rect(x: help.x - sc(12) - pillW, y: y, w: pillW, h: pillH)
+    return (dojo, help)
+  }
+
   private func menuButtons() -> [ButtonRect] {
-    let ringDiameter = min(sc(220), max(sc(150), (windowWidth - sc(120)) / 3))
-    let gap = sc(34)
+    let ringDiameter = min(sc(228), max(sc(158), (windowWidth - sc(144)) / 3))
+    let gap = sc(38)
     let totalW = ringDiameter * 3 + gap * 2
     let startX = (windowWidth - totalW) / 2
-    let y = max(windowHeight / 2 + sc(56), windowHeight - ringDiameter - sc(84))
+    let y = min(windowHeight - ringDiameter - sc(100), windowHeight / 2 + sc(38))
     return [
       ButtonRect(
         mode: .classic,
         rect: SDL_Rect(x: startX, y: y, w: ringDiameter, h: ringDiameter),
         title: "CLASSIC",
-        subtitle: "3 Lives • Bombs Kill"
+        subtitle: "3 LIVES • NO BOMBS HIT"
       ),
       ButtonRect(
         mode: .zen,
         rect: SDL_Rect(x: startX + ringDiameter + gap, y: y, w: ringDiameter, h: ringDiameter),
         title: "ZEN",
-        subtitle: "90s • Pure Flow"
+        subtitle: "90 SEC • NO BOMBS"
       ),
       ButtonRect(
         mode: .arcade,
         rect: SDL_Rect(x: startX + (ringDiameter + gap) * 2, y: y, w: ringDiameter, h: ringDiameter),
         title: "ARCADE",
-        subtitle: "60s • Powers!"
+        subtitle: "60 SEC • POWER SWEETS"
       ),
     ]
   }
@@ -808,7 +1175,54 @@ private final class FruitNinjaLinuxApp {
     return (layout.play, layout.modes)
   }
 
+  private func dojoModalRowRects() -> (card: SDL_Rect, rows: [SDL_Rect]) {
+    let cardW = min(sc(620), windowWidth - sc(48))
+    let cardH = sc(456)
+    let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
+    var rows: [SDL_Rect] = []
+    for i in 0..<6 {
+      rows.append(
+        SDL_Rect(x: card.x + sc(26), y: card.y + sc(66) + Int32(i) * sc(54), w: cardW - sc(52), h: sc(44))
+      )
+    }
+    return (card, rows)
+  }
+
   private func handleMenuClick(x: Int32, y: Int32) {
+    if showHowToPlay {
+      showHowToPlay = false
+      return
+    }
+    if showDojoModal {
+      let modal = dojoModalRowRects()
+      if !contains(modal.card, x: x, y: y) {
+        showDojoModal = false
+        return
+      }
+      for (idx, rowRect) in modal.rows.enumerated() where contains(rowRect, x: x, y: y) {
+        switch idx {
+        case 0: leaderboard.cycleBlade()
+        case 1: leaderboard.cycleDojo()
+        case 2: toggleMute()
+        case 3: leaderboard.hoverSliceEnabled.toggle()
+        case 4: leaderboard.highContrastMode.toggle()
+        case 5: leaderboard.reducedShake.toggle()
+        default: break
+        }
+        saveLeaderboard()
+        return
+      }
+      return
+    }
+    let utils = menuUtilityRects()
+    if contains(utils.dojo, x: x, y: y) {
+      showDojoModal = true
+      return
+    }
+    if contains(utils.help, x: x, y: y) {
+      showHowToPlay = true
+      return
+    }
     for button in menuButtons() where contains(button.rect, x: x, y: y) {
       startRun(mode: button.mode)
       return
@@ -829,8 +1243,9 @@ private final class FruitNinjaLinuxApp {
       switch event {
       case .sliced(let id, let kind, let pos, let angle, _):
         if kind == .pumpkin {
-          playSFX(sliceSFX, at: pos)
+          playSFX(sliceChunks.randomElement() ?? sliceSFX, at: pos)
           spawnSplitHalves(at: pos, cutAngle: angle)
+          cutFlashes.append(CutFlash(x: pos.x, y: pos.y, angle: angle, life: 0.16))
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
         }
       case .bossHit(_, let remainingHP, let pos):
@@ -969,6 +1384,82 @@ private final class FruitNinjaLinuxApp {
         gameOverClock = 0
         playSFX(screamSFX)
         screen = .gameOver
+      case .bombParried(let id, let bonus, let pos):
+        runParries += 1
+        playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
+        hitStopRemaining = 0.04
+        triggerShake(intensity: 7.0, duration: 0.16)
+        halves.append(
+          SplitHalf(
+            variant: -1,
+            x: pos.x,
+            y: pos.y,
+            vx: (pos.x < 0.5 ? -0.55 : 0.55),
+            vy: -0.95,
+            rotation: 0,
+            spin: 12.0,
+            life: 0.75
+          )
+        )
+        splatters.append(makeSplatter(at: pos, seed: id, r: 90, g: 245, b: 255))
+        callouts.append(
+          FloatingCallout(
+            text: "PARRY! +\(bonus)",
+            x: pos.x,
+            y: max(0.18, pos.y - 0.04),
+            r: 105,
+            g: 250,
+            b: 255,
+            life: 1.05,
+            large: true
+          )
+        )
+      case .blitz(let level, let bonus, let pos):
+        runBestBlitz = max(runBestBlitz, level)
+        playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
+        triggerShake(intensity: min(12, Double(level) * 2.5), duration: 0.24)
+        callouts.append(
+          FloatingCallout(
+            text: "BLITZ x\(level)! +\(bonus)",
+            x: pos.x,
+            y: max(0.16, pos.y - 0.12),
+            r: 255,
+            g: 238,
+            b: 95,
+            life: 1.15,
+            large: true
+          )
+        )
+      case .soulHarvestActivated(let pos):
+        playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
+        hitStopRemaining = 0.045
+        triggerShake(intensity: 9.0, duration: 0.28)
+        callouts.append(
+          FloatingCallout(
+            text: "SOUL HARVEST 2X!",
+            x: 0.5,
+            y: 0.28,
+            r: 85,
+            g: 255,
+            b: 165,
+            life: 1.35,
+            large: true
+          )
+        )
+      case .bossFinisherReady(_, let pos):
+        hitStopRemaining = 0.04
+        callouts.append(
+          FloatingCallout(
+            text: "CLEAVE NOW!",
+            x: pos.x,
+            y: max(0.16, pos.y - 0.08),
+            r: 255,
+            g: 195,
+            b: 75,
+            life: 0.75,
+            large: true
+          )
+        )
       case .waveLaunched:
         break
       }
@@ -1019,57 +1510,71 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func triggerShake(intensity: Double, duration: Double) {
+    guard !leaderboard.reducedShake else { return }
     shakeIntensity = max(shakeIntensity, intensity)
     shakeRemaining = max(shakeRemaining, duration)
   }
 
   private func updateEffects(dt: Double) {
-    trails = trails.compactMap { seg in
-      let life = seg.life - dt
-      guard life > 0 else { return nil }
-      return TrailSegment(from: seg.from, to: seg.to, life: life)
+    if screen == .playing, engine.soulFeverRemaining > 0 {
+      ghostEchoCooldown -= dt
+      if ghostEchoCooldown <= 0 {
+        ghostEchoCooldown = 0.055
+        ghostEchoes.append(GhostEcho(x: ghostPos.x, y: ghostPos.y, tilt: ghostTilt, life: 0.24))
+      }
     }
-    halves = halves.compactMap { half in
-      let life = half.life - dt
-      guard life > 0 else { return nil }
-      return SplitHalf(
-        variant: half.variant,
-        x: half.x + half.vx * dt,
-        y: half.y + half.vy * dt,
-        vx: half.vx,
-        vy: half.vy + 1.45 * dt,
-        rotation: half.rotation + half.spin * dt,
-        spin: half.spin,
-        life: life
+    if screen == .playing, !showedFirstBombTip, leaderboard.totalSliced < 15,
+      let bomb = engine.items.first(where: { $0.kind == .bomb })
+    {
+      showedFirstBombTip = true
+      callouts.append(
+        FloatingCallout(
+          text: "FLICK FAST AT BOMBS TO PARRY!",
+          x: min(0.75, max(0.25, bomb.position.x)),
+          y: max(0.22, bomb.position.y - 0.10),
+          r: 105,
+          g: 250,
+          b: 255,
+          life: 2.0,
+          large: false
+        )
       )
     }
-    splatters = splatters.compactMap { decal in
-      let life = decal.life - dt
-      guard life > 0 else { return nil }
-      return SplatterDecal(
-        x: decal.x,
-        y: decal.y,
-        radius: decal.radius,
-        r: decal.r,
-        g: decal.g,
-        b: decal.b,
-        drops: decal.drops,
-        life: life
-      )
+
+    for i in stride(from: trails.count - 1, through: 0, by: -1) {
+      trails[i].life -= dt
+      if trails[i].life <= 0 { trails.remove(at: i) }
     }
-    callouts = callouts.compactMap { c in
-      let life = c.life - dt
-      guard life > 0 else { return nil }
-      return FloatingCallout(
-        text: c.text,
-        x: c.x,
-        y: c.y - dt * 0.08,
-        r: c.r,
-        g: c.g,
-        b: c.b,
-        life: life,
-        large: c.large
-      )
+    for i in stride(from: halves.count - 1, through: 0, by: -1) {
+      halves[i].life -= dt
+      if halves[i].life <= 0 {
+        halves.remove(at: i)
+        continue
+      }
+      halves[i].x += halves[i].vx * dt
+      halves[i].y += halves[i].vy * dt
+      halves[i].vy += 1.45 * dt
+      halves[i].rotation += halves[i].spin * dt
+    }
+    for i in stride(from: splatters.count - 1, through: 0, by: -1) {
+      splatters[i].life -= dt
+      if splatters[i].life <= 0 { splatters.remove(at: i) }
+    }
+    for i in stride(from: callouts.count - 1, through: 0, by: -1) {
+      callouts[i].life -= dt
+      if callouts[i].life <= 0 {
+        callouts.remove(at: i)
+        continue
+      }
+      callouts[i].y -= dt * 0.08
+    }
+    for i in stride(from: ghostEchoes.count - 1, through: 0, by: -1) {
+      ghostEchoes[i].life -= dt
+      if ghostEchoes[i].life <= 0 { ghostEchoes.remove(at: i) }
+    }
+    for i in stride(from: cutFlashes.count - 1, through: 0, by: -1) {
+      cutFlashes[i].life -= dt
+      if cutFlashes[i].life <= 0 { cutFlashes.remove(at: i) }
     }
   }
 
@@ -1149,16 +1654,22 @@ private final class FruitNinjaLinuxApp {
     }
 
     var shade = full
-    SDL_SetRenderDrawColor(renderer, 10, 6, 20, 145)
+    SDL_SetRenderDrawColor(renderer, 10, 6, 20, 130)
     SDL_RenderFillRect(renderer, &shade)
 
-    // Floating Ghost hero holding the Emerald Ectoplasm Blade in hand above title.
+    // Clean textured Dojo & Rules pills in top-right (zero debug wireframe clutter).
+    let utils = menuUtilityRects()
+    drawButton(utils.dojo, title: "DOJO (O)", isPrimary: false, renderer: renderer)
+    drawButton(utils.help, title: "HOW TO PLAY (H)", isPrimary: false, renderer: renderer)
+
+    // Floating Ghost hero gripping the Emerald Ectoplasm Sword cleanly above title.
     let buttons = menuButtons()
-    let heroY = max(sc(76), (buttons.first?.rect.y ?? windowHeight / 2) - sc(258))
+    let ringTop = buttons.first?.rect.y ?? (windowHeight / 2)
+    let heroSize = sc(136)
+    let heroY = max(heroSize / 2 + sc(26), ringTop - sc(215))
     let heroBob = Int32(sin(animationClock * 2.6) * 8.0)
     let heroTilt = sin(animationClock * 1.4) * 5.0
-    let heroSize = sc(124)
-    if let phantom = phantomTex {
+    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
       drawFit(
         phantom,
         centerX: windowWidth / 2,
@@ -1183,75 +1694,34 @@ private final class FruitNinjaLinuxApp {
       "PUMKIN RAID",
       font: fontLarge,
       x: windowWidth / 2,
-      y: heroY + sc(66),
+      y: heroY + sc(74),
       color: SDL_Color(r: 255, g: 170, b: 45, a: 255),
       centered: true,
       renderer: renderer
     )
     drawText(
-      "Condense your Ghost's ectoplasm to shatter haunted pumpkins on All Hallows' Eve!",
+      "Slice cursed pumpkins. Dodge bombs. Reap Halloween sweets!",
       font: fontSmall,
       x: windowWidth / 2,
-      y: heroY + sc(124),
-      color: SDL_Color(r: 235, g: 242, b: 255, a: 240),
+      y: heroY + sc(130),
+      color: SDL_Color(r: 225, g: 236, b: 255, a: 230),
       centered: true,
+      scaleMultiplier: 0.90,
       renderer: renderer
     )
-
-    // 4-tile Halloween narrative & mechanics legend strip.
-    let stripW = min(windowWidth - sc(48), sc(980))
-    let tileGap = sc(12)
-    let tileW = (stripW - tileGap * 3) / 4
-    let tileH = sc(76)
-    let stripX = (windowWidth - stripW) / 2
-    let stripY = heroY + sc(162)
-    let legendItems: [(ManagedTexture?, String, String, (UInt8, UInt8, UInt8))] = [
-      (ectoplasmBladeTex, "ECTOPLASM SLASH", "Drag to cleave", (85, 225, 255)),
-      (pumpkinTextures.first, "DODGE PUMPKINS", "Hits cost lives", (255, 165, 45)),
-      (bombTex, "CURSED BOMBS", "Avoid explosions", (235, 75, 115)),
-      (powerOrbTex ?? sweetTextures.last ?? sweetTextures.first, "REAP SWEETS", "Freeze & Frenzy", (95, 240, 145)),
-    ]
-    for (idx, item) in legendItems.enumerated() {
-      var box = SDL_Rect(
-        x: stripX + Int32(idx) * (tileW + tileGap),
-        y: stripY,
-        w: tileW,
-        h: tileH
-      )
-      SDL_SetRenderDrawColor(renderer, 18, 12, 30, 215)
-      SDL_RenderFillRect(renderer, &box)
-      SDL_SetRenderDrawColor(renderer, item.3.0, item.3.1, item.3.2, 165)
-      SDL_RenderDrawRect(renderer, &box)
-      if let icon = item.0 {
-        drawFit(
-          icon,
-          centerX: box.x + sc(28),
-          centerY: box.y + tileH / 2,
-          maxWidth: sc(42),
-          maxHeight: sc(42),
-          angleDeg: 0,
-          renderer: renderer
-        )
-      }
-      drawText(
-        item.1,
-        font: fontSmall,
-        x: box.x + sc(56),
-        y: box.y + sc(14),
-        color: SDL_Color(r: item.3.0, g: item.3.1, b: item.3.2, a: 255),
-        centered: false,
-        renderer: renderer
-      )
-      drawText(
-        item.2,
-        font: fontSmall,
-        x: box.x + sc(56),
-        y: box.y + sc(42),
-        color: SDL_Color(r: 220, g: 230, b: 245, a: 230),
-        centered: false,
-        renderer: renderer
-      )
-    }
+    let promptPulse = UInt8(190 + Int(sin(animationClock * 3.6) * 55.0))
+    drawText(
+      leaderboard.hoverSliceEnabled
+        ? "SWIPE THROUGH A RING TO PLAY!"
+        : "HOLD LEFT CLICK & SLICE A RING TO START!",
+      font: fontSmall,
+      x: windowWidth / 2,
+      y: ringTop - sc(26),
+      color: SDL_Color(r: 115, g: 248, b: 215, a: promptPulse),
+      centered: true,
+      scaleMultiplier: 0.88,
+      renderer: renderer
+    )
 
     // Fruit Ninja-style sliceable rotating Halloween Dojo Mode Rings.
     for (idx, button) in buttons.enumerated() {
@@ -1268,28 +1738,34 @@ private final class FruitNinjaLinuxApp {
         centerTex = pumpkinTextures.first
       case .zen:
         accent = (85, 225, 155)
-        centerTex = sweetTextures.first ?? powerOrbTex
+        centerTex = sweetTextures.count >= 2 ? sweetTextures[1] : sweetTextures.first
       case .arcade:
         accent = (85, 215, 255)
-        centerTex = powerOrbTex ?? bombTex
+        centerTex = sweetTextures.count >= 3 ? sweetTextures[2] : sweetTextures.last
       }
 
-      SDL_SetRenderDrawColor(renderer, 16, 11, 28, hovered ? 235 : 200)
-      fillCircle(renderer: renderer, cx: cx, cy: cy, radius: radius)
-      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 210)
-      drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius, thickness: sc(5))
-      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 95)
-      drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius - sc(12), thickness: 2)
-
-      // Orbiting rune pips around ring.
-      let orbitR = Double(radius + sc(5))
       let dir = idx.isMultiple(of: 2) ? 1.0 : -1.0
-      for p in 0..<8 {
-        let ang = animationClock * 0.9 * dir + Double(p) * (.pi / 4.0)
-        let px = cx + Int32(cos(ang) * orbitR)
-        let py = cy + Int32(sin(ang) * orbitR)
-        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 225)
-        fillCircle(renderer: renderer, cx: px, cy: py, radius: sc(3))
+      if let ringTex = modeRingTex {
+        SDL_SetTextureColorMod(ringTex.pointer, accent.0, accent.1, accent.2)
+        SDL_SetTextureAlphaMod(ringTex.pointer, hovered ? 255 : 228)
+        drawFit(
+          ringTex,
+          centerX: cx,
+          centerY: cy,
+          maxWidth: r.w,
+          maxHeight: r.h,
+          angleDeg: animationClock * 8.0 * dir,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(ringTex.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(ringTex.pointer, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 16, 11, 28, hovered ? 238 : 205)
+        fillCircle(renderer: renderer, cx: cx, cy: cy, radius: radius)
+        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 210)
+        drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius, thickness: sc(5))
+        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 95)
+        drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius - sc(12), thickness: 2)
       }
 
       if let icon = centerTex {
@@ -1297,7 +1773,7 @@ private final class FruitNinjaLinuxApp {
         drawFit(
           icon,
           centerX: cx,
-          centerY: cy - sc(18) + bob,
+          centerY: cy - sc(24) + bob,
           maxWidth: sc(74),
           maxHeight: sc(74),
           angleDeg: sin(animationClock * 1.5 + Double(idx)) * 12.0,
@@ -1308,7 +1784,7 @@ private final class FruitNinjaLinuxApp {
         button.title,
         font: fontMedium,
         x: cx,
-        y: cy + sc(26),
+        y: cy + sc(22),
         color: SDL_Color(r: 255, g: 244, b: 215, a: 255),
         centered: true,
         renderer: renderer
@@ -1317,9 +1793,10 @@ private final class FruitNinjaLinuxApp {
         button.subtitle,
         font: fontSmall,
         x: cx,
-        y: cy + sc(58),
+        y: cy + sc(56),
         color: SDL_Color(r: 198, g: 226, b: 255, a: 235),
         centered: true,
+        scaleMultiplier: 0.84,
         renderer: renderer
       )
       let best = leaderboard.bestScore(for: button.mode)
@@ -1327,20 +1804,22 @@ private final class FruitNinjaLinuxApp {
         "BEST: \(best)",
         font: fontSmall,
         x: cx,
-        y: r.y + r.h + sc(10),
+        y: r.y + r.h + sc(12),
         color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
         centered: true,
+        scaleMultiplier: 0.92,
         renderer: renderer
       )
     }
 
     drawText(
-      "SLICE THROUGH A RING (OR CLICK) TO START!",
+      "FAST FLICKS PARRY BOMBS • PRESS O FOR DOJO & AUDIO • PRESS H FOR RULES",
       font: fontSmall,
       x: windowWidth / 2,
-      y: (buttons.first?.rect.y ?? windowHeight / 2) - sc(32),
-      color: SDL_Color(r: 120, g: 238, b: 255, a: 235),
+      y: windowHeight - sc(34),
+      color: SDL_Color(r: 165, g: 205, b: 235, a: 205),
       centered: true,
+      scaleMultiplier: 0.80,
       renderer: renderer
     )
 
@@ -1363,6 +1842,167 @@ private final class FruitNinjaLinuxApp {
       SDL_SetRenderDrawColor(renderer, 255, 255, 255, coreAlpha)
       SDL_RenderDrawLine(renderer, x1, y1, x2, y2)
     }
+
+    if showHowToPlay {
+      renderHowToPlayModal(renderer: renderer)
+    } else if showDojoModal {
+      renderDojoModal(renderer: renderer)
+    }
+  }
+
+  private func renderDojoModal(renderer: OpaquePointer) {
+    var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 195)
+    SDL_RenderFillRect(renderer, &veil)
+
+    let modal = dojoModalRowRects()
+    drawDojoCard(modal.card, headerHeight: sc(48), accent: (85, 245, 165), renderer: renderer)
+    drawText(
+      "DOJO, BLADES & SETTINGS",
+      font: fontSmall,
+      x: modal.card.x + modal.card.w / 2,
+      y: modal.card.y + sc(24),
+      color: SDL_Color(r: 255, g: 222, b: 120, a: 255),
+      centered: true,
+      vCentered: true,
+      renderer: renderer
+    )
+
+    let entries: [(String, String, (UInt8, UInt8, UInt8))] = [
+      ("BLADE STYLE (B)", leaderboard.bladeLabel, leaderboard.bladeAccent),
+      ("DOJO THEME (D)", leaderboard.dojoLabel, (255, 178, 58)),
+      ("SOUND & MUSIC (M)", isMuted ? "MUTED" : "ON", isMuted ? (255, 95, 95) : (85, 245, 165)),
+      (
+        "HOVER-TO-SLICE (C)",
+        leaderboard.hoverSliceEnabled ? "ON (NO CLICK)" : "OFF (CLICK & DRAG)",
+        leaderboard.hoverSliceEnabled ? (85, 245, 165) : (190, 210, 235)
+      ),
+      (
+        "HIGH-CONTRAST BOMBS (X)",
+        leaderboard.highContrastMode ? "ON" : "OFF",
+        leaderboard.highContrastMode ? (110, 225, 255) : (190, 210, 235)
+      ),
+      (
+        "REDUCED SCREEN SHAKE (V)",
+        leaderboard.reducedShake ? "ON" : "OFF",
+        leaderboard.reducedShake ? (110, 225, 255) : (190, 210, 235)
+      ),
+    ]
+    for (idx, rowRect) in modal.rows.enumerated() {
+      let item = entries[idx]
+      let hovered = contains(rowRect, x: mouseX, y: mouseY)
+      var r = rowRect
+      SDL_SetRenderDrawColor(renderer, 30, 20, 48, hovered ? 245 : 205)
+      SDL_RenderFillRect(renderer, &r)
+      SDL_SetRenderDrawColor(renderer, item.2.0, item.2.1, item.2.2, hovered ? 255 : 140)
+      SDL_RenderDrawRect(renderer, &r)
+      drawText(
+        item.0,
+        font: fontSmall,
+        x: r.x + sc(16),
+        y: r.y + r.h / 2,
+        color: SDL_Color(r: 230, g: 238, b: 252, a: 255),
+        centered: false,
+        vCentered: true,
+        scaleMultiplier: 0.80,
+        renderer: renderer
+      )
+      let valM = measureText(item.1, font: fontSmall)
+      let valW = Int32((Double(valM.w) * 0.80).rounded())
+      drawText(
+        item.1,
+        font: fontSmall,
+        x: r.x + r.w - sc(16) - valW,
+        y: r.y + r.h / 2,
+        color: SDL_Color(r: item.2.0, g: item.2.1, b: item.2.2, a: 255),
+        centered: false,
+        vCentered: true,
+        scaleMultiplier: 0.80,
+        renderer: renderer
+      )
+    }
+    drawText(
+      "\(leaderboard.nextUnlockSummary()) • ESC OR CLICK OUTSIDE TO CLOSE",
+      font: fontSmall,
+      x: modal.card.x + modal.card.w / 2,
+      y: modal.card.y + modal.card.h - sc(24),
+      color: SDL_Color(r: 185, g: 210, b: 245, a: 210),
+      centered: true,
+      scaleMultiplier: 0.72,
+      renderer: renderer
+    )
+  }
+
+  private func renderHowToPlayModal(renderer: OpaquePointer) {
+    var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 195)
+    SDL_RenderFillRect(renderer, &veil)
+
+    let cardW = min(sc(660), windowWidth - sc(48))
+    let cardH = sc(400)
+    let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
+    drawDojoCard(card, headerHeight: sc(48), accent: (255, 175, 65), renderer: renderer)
+    drawText(
+      "HOW TO PLAY • PUMKIN RAID",
+      font: fontSmall,
+      x: card.x + card.w / 2,
+      y: card.y + sc(24),
+      color: SDL_Color(r: 255, g: 222, b: 120, a: 255),
+      centered: true,
+      vCentered: true,
+      renderer: renderer
+    )
+
+    let rows: [(ManagedTexture?, String, String, (UInt8, UInt8, UInt8))] = [
+      (ectoplasmBladeTex, "ECTOPLASM SLASH", "Hold & drag anywhere to cleave pumpkins & chain 3X combos.", (85, 240, 175)),
+      (pumpkinTextures.first, "HAUNTED PUMPKINS", "Slice before they drop! Colliding with the Ghost also costs a life.", (255, 175, 65)),
+      (bombTex, "CURSED BOMBS", "Instant Game Over in Classic; -10 points in Arcade.", (240, 75, 115)),
+      (sweetTextures.count >= 3 ? sweetTextures[2] : sweetTextures.first, "HALLOWEEN SWEETS", "Peppermint = Freeze, Green Candy = 2X Score, Candy Corn = Frenzy!", (95, 225, 255)),
+    ]
+    for (idx, row) in rows.enumerated() {
+      let ry = card.y + sc(70) + Int32(idx) * sc(68)
+      if let icon = row.0 {
+        drawFit(
+          icon,
+          centerX: card.x + sc(48),
+          centerY: ry + sc(24),
+          maxWidth: sc(48),
+          maxHeight: sc(48),
+          angleDeg: 0,
+          renderer: renderer
+        )
+      }
+      drawText(
+        row.1,
+        font: fontSmall,
+        x: card.x + sc(88),
+        y: ry + sc(4),
+        color: SDL_Color(r: row.3.0, g: row.3.1, b: row.3.2, a: 255),
+        centered: false,
+        scaleMultiplier: 0.9,
+        renderer: renderer
+      )
+      drawText(
+        row.2,
+        font: fontSmall,
+        x: card.x + sc(88),
+        y: ry + sc(30),
+        color: SDL_Color(r: 225, g: 235, b: 250, a: 235),
+        centered: false,
+        scaleMultiplier: 0.78,
+        renderer: renderer
+      )
+    }
+    drawText(
+      "CLICK ANYWHERE OR PRESS ESC TO CLOSE",
+      font: fontSmall,
+      x: card.x + card.w / 2,
+      y: card.y + card.h - sc(30),
+      color: SDL_Color(r: 185, g: 210, b: 245, a: 205),
+      centered: true,
+      scaleMultiplier: 0.8,
+      renderer: renderer
+    )
   }
 
   private func renderArena(renderer: OpaquePointer, shakeX: Int32, shakeY: Int32) {
@@ -1466,17 +2106,45 @@ private final class FruitNinjaLinuxApp {
             }
             SDL_RenderFillRect(renderer, &pip)
           }
+          // Boss Finisher directional slash guide during 0.35x slow-mo.
+          if engine.bossFinisherRemaining > 0 && item.hitPoints == 1 {
+            let guideLen = maxDim / 2 + sc(16)
+            SDL_SetRenderDrawColor(renderer, 85, 255, 175, 240)
+            for off in Int32(-2)...Int32(2) {
+              SDL_RenderDrawLine(
+                renderer,
+                cx - guideLen,
+                cy + guideLen / 2 + off,
+                cx + guideLen,
+                cy - guideLen / 2 + off
+              )
+            }
+          }
         }
       case .bomb:
         let pulse = Int32(sin(animationClock * 10.0) * 5.0)
         SDL_SetRenderDrawColor(renderer, 205, 45, 240, 88)
         fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 8 + pulse)
+        if leaderboard.highContrastMode {
+          SDL_SetRenderDrawColor(renderer, 255, 255, 255, 235)
+          fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 4)
+        }
         if let bomb = bombTex {
           drawFit(bomb, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
         } else if let tex = pumpkinTextures.first {
           SDL_SetTextureColorMod(tex.pointer, 155, 42, 210)
           drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
           SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+        }
+        // Crackling fuse sparks near top-right fuse tip.
+        let fuseX = cx + Int32(Double(maxDim) * 0.24)
+        let fuseY = cy - Int32(Double(maxDim) * 0.34)
+        for spark in 0..<4 {
+          let phase = animationClock * 18.0 + Double(spark) * 1.7 + Double(item.id)
+          let sx = fuseX + Int32((cos(phase * 1.3) * 8.0).rounded())
+          let sy = fuseY + Int32((sin(phase * 1.9) * 8.0).rounded())
+          SDL_SetRenderDrawColor(renderer, 255, spark.isMultiple(of: 2) ? 245 : 155, 65, 235)
+          fillCircle(renderer: renderer, cx: sx, cy: sy, radius: max(2, maxDim / 26))
         }
       case .power(let power):
         let glow: (UInt8, UInt8, UInt8)
@@ -1521,17 +2189,33 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
-    // Flying split halves (aspect-fit).
+    // Flying split halves & parried bombs (aspect-fit).
     for half in halves {
       let alpha = UInt8(min(255, max(0, Int(half.life / 0.95 * 255))))
       let maxDim = Int32(0.115 * minDim)
-      if !pieceTextures.isEmpty {
+      let hx = Int32(half.x * w) + shakeX
+      let hy = Int32(half.y * h) + shakeY
+      if half.variant == -1, let bomb = bombTex {
+        SDL_SetTextureColorMod(bomb.pointer, 110, 245, 255)
+        SDL_SetTextureAlphaMod(bomb.pointer, alpha)
+        drawFit(
+          bomb,
+          centerX: hx,
+          centerY: hy,
+          maxWidth: maxDim,
+          maxHeight: maxDim,
+          angleDeg: half.rotation * 180.0 / .pi,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(bomb.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(bomb.pointer, 255)
+      } else if !pieceTextures.isEmpty {
         let tex = pieceTextures[half.variant % pieceTextures.count]
         SDL_SetTextureAlphaMod(tex.pointer, alpha)
         drawFit(
           tex,
-          centerX: Int32(half.x * w) + shakeX,
-          centerY: Int32(half.y * h) + shakeY,
+          centerX: hx,
+          centerY: hy,
           maxWidth: maxDim,
           maxHeight: maxDim,
           angleDeg: half.rotation * 180.0 / .pi,
@@ -1541,10 +2225,42 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
+    // Crisp cut-seam flashes along slice angle.
+    for flash in cutFlashes {
+      let alpha = UInt8(min(255, max(0, Int(flash.life / 0.16 * 255))))
+      let fx = Int32(flash.x * w) + shakeX
+      let fy = Int32(flash.y * h) + shakeY
+      let len = 0.085 * minDim
+      let dx = Int32((cos(flash.angle) * len).rounded())
+      let dy = Int32((sin(flash.angle) * len).rounded())
+      SDL_SetRenderDrawColor(renderer, 165, 255, 215, alpha)
+      SDL_RenderDrawLine(renderer, fx - dx, fy - dy, fx + dx, fy + dy)
+    }
+
+    // Soul Harvest ghost afterimages.
+    let gSize = Int32(0.115 * minDim)
+    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
+      for echo in ghostEchoes {
+        let eAlpha = UInt8(min(130, max(0, Int(echo.life / 0.24 * 130))))
+        SDL_SetTextureColorMod(phantom.pointer, 95, 255, 185)
+        SDL_SetTextureAlphaMod(phantom.pointer, eAlpha)
+        drawFit(
+          phantom,
+          centerX: Int32(echo.x * w) + shakeX,
+          centerY: Int32(echo.y * h) + shakeY,
+          maxWidth: gSize,
+          maxHeight: gSize,
+          angleDeg: echo.tilt,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(phantom.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(phantom.pointer, 255)
+      }
+    }
+
     // Ghost hero holding the Emerald Ectoplasm Blade in hand (blinks after taking a hit).
     let gx = Int32(ghostPos.x * w) + shakeX
     let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
-    let gSize = Int32(0.115 * minDim)
     let hurting = engine.ghostHitCooldown > 0
     if hurting {
       SDL_SetRenderDrawColor(renderer, 255, 75, 75, 95)
@@ -1552,7 +2268,7 @@ private final class FruitNinjaLinuxApp {
     }
     let blinkAlpha: UInt8 =
       hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
-    if let phantom = phantomTex {
+    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
       SDL_SetTextureAlphaMod(phantom.pointer, blinkAlpha)
       drawFit(
         phantom,
@@ -1565,11 +2281,17 @@ private final class FruitNinjaLinuxApp {
       )
       SDL_SetTextureAlphaMod(phantom.pointer, 255)
     }
+    let feverActive = engine.soulFeverRemaining > 0
+    if feverActive {
+      let auraR = gSize / 2 + sc(16) + Int32(sin(animationClock * 12.0) * 5.0)
+      SDL_SetRenderDrawColor(renderer, 65, 255, 165, 85)
+      fillCircle(renderer: renderer, cx: gx, cy: gy, radius: auraR)
+    }
     let swordSwing = sin(ectoplasmSlashAngle) * (ectoplasmSlashGlow * 36.0)
     drawSwordInGhostHand(
       gx: gx,
       gy: gy,
-      gSize: gSize,
+      gSize: feverActive ? Int32((Double(gSize) * 1.25).rounded()) : gSize,
       ghostTiltDeg: ghostTilt,
       swingDeg: swordSwing,
       alpha: blinkAlpha,
@@ -1582,17 +2304,19 @@ private final class FruitNinjaLinuxApp {
       SDL_RenderFillRect(renderer, &flash)
     }
 
-    // Glowing multi-layer tapered blade trail.
+    // Glowing multi-layer velocity-tapered blade trail tinted by equipped BladeStyle.
+    let accent = leaderboard.bladeAccent
     for seg in trails {
       let ratio = seg.life / 0.20
-      let outerAlpha = UInt8(min(200, max(0, Int(ratio * 180))))
+      let outerAlpha = UInt8(min(210, max(0, Int(ratio * 190))))
       let coreAlpha = UInt8(min(255, max(0, Int(ratio * 255))))
+      let spread = max(1, Int32((seg.width * ratio * 1.8).rounded()))
       let x1 = Int32(seg.from.x * w)
       let y1 = Int32(seg.from.y * h)
       let x2 = Int32(seg.to.x * w)
       let y2 = Int32(seg.to.y * h)
-      SDL_SetRenderDrawColor(renderer, 55, 245, 165, outerAlpha)
-      for ox in Int32(-2)...Int32(2) {
+      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, outerAlpha)
+      for ox in (-spread)...spread {
         SDL_RenderDrawLine(renderer, x1 + ox, y1, x2 + ox, y2)
         SDL_RenderDrawLine(renderer, x1, y1 + ox, x2, y2 + ox)
       }
@@ -1623,6 +2347,43 @@ private final class FruitNinjaLinuxApp {
       y: sc(16),
       color: SDL_Color(r: 255, g: 228, b: 128, a: 255),
       centered: false,
+      renderer: renderer
+    )
+
+    // Soul Harvest gauge under score.
+    let barW = sc(170)
+    let barH = sc(10)
+    var soulBg = SDL_Rect(x: sc(28), y: sc(102), w: barW, h: barH)
+    SDL_SetRenderDrawColor(renderer, 16, 12, 28, 200)
+    SDL_RenderFillRect(renderer, &soulBg)
+    let soulPct =
+      engine.soulFeverRemaining > 0
+      ? min(1.0, engine.soulFeverRemaining / 4.0)
+      : min(1.0, engine.soulCharge)
+    var soulFill = SDL_Rect(
+      x: sc(28),
+      y: sc(102),
+      w: Int32((Double(barW) * soulPct).rounded()),
+      h: barH
+    )
+    if engine.soulFeverRemaining > 0 {
+      SDL_SetRenderDrawColor(renderer, 85, 255, 165, 255)
+    } else {
+      SDL_SetRenderDrawColor(renderer, 82, 216, 255, 235)
+    }
+    SDL_RenderFillRect(renderer, &soulFill)
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 90)
+    SDL_RenderDrawRect(renderer, &soulBg)
+    drawText(
+      engine.soulFeverRemaining > 0 ? "SOUL FEVER 2X!" : "SOUL HARVEST",
+      font: fontSmall,
+      x: sc(28),
+      y: sc(116),
+      color: engine.soulFeverRemaining > 0
+        ? SDL_Color(r: 85, g: 255, b: 165, a: 255)
+        : SDL_Color(r: 170, g: 220, b: 245, a: 210),
+      centered: false,
+      scaleMultiplier: 0.68,
       renderer: renderer
     )
 
@@ -1713,6 +2474,50 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func drawButton(
+    _ rect: SDL_Rect,
+    title: String,
+    isPrimary: Bool,
+    renderer: OpaquePointer
+  ) {
+    let hovered = contains(rect, x: mouseX, y: mouseY)
+    if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
+      let mod: UInt8 = hovered ? 255 : 228
+      SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
+      drawFit(
+        tex,
+        centerX: rect.x + rect.w / 2,
+        centerY: rect.y + rect.h / 2,
+        maxWidth: rect.w,
+        maxHeight: rect.h,
+        angleDeg: 0,
+        renderer: renderer
+      )
+      SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+    } else {
+      var r = rect
+      SDL_SetRenderDrawColor(
+        renderer,
+        isPrimary ? 210 : 48,
+        isPrimary ? 105 : 36,
+        isPrimary ? 28 : 68,
+        240
+      )
+      SDL_RenderFillRect(renderer, &r)
+    }
+    drawText(
+      title,
+      font: fontSmall,
+      x: rect.x + rect.w / 2,
+      y: rect.y + rect.h / 2,
+      color: SDL_Color(r: 255, g: 245, b: 225, a: 255),
+      centered: true,
+      vCentered: true,
+      scaleMultiplier: 0.78,
+      renderer: renderer
+    )
+  }
+
   private func drawDojoCard(
     _ rect: SDL_Rect,
     headerHeight: Int32,
@@ -1724,8 +2529,16 @@ private final class FruitNinjaLinuxApp {
     SDL_RenderFillRect(renderer, &shadow)
 
     var bg = rect
-    SDL_SetRenderDrawColor(renderer, 20, 14, 30, 242)
-    SDL_RenderFillRect(renderer, &bg)
+    if let panel = panelTex {
+      SDL_SetTextureAlphaMod(panel.pointer, 195)
+      SDL_RenderCopy(renderer, panel.pointer, nil, &bg)
+      SDL_SetTextureAlphaMod(panel.pointer, 255)
+      SDL_SetRenderDrawColor(renderer, 16, 10, 26, 130)
+      SDL_RenderFillRect(renderer, &bg)
+    } else {
+      SDL_SetRenderDrawColor(renderer, 20, 14, 30, 242)
+      SDL_RenderFillRect(renderer, &bg)
+    }
 
     var header = SDL_Rect(x: rect.x, y: rect.y, w: rect.w, h: headerHeight)
     SDL_SetRenderDrawColor(renderer, 34, 24, 52, 255)
@@ -2009,9 +2822,19 @@ private final class FruitNinjaLinuxApp {
       reasonText,
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + sc(272),
+      y: leftRect.y + sc(268),
       color: SDL_Color(r: 255, g: 158, b: 140, a: 240),
       centered: true,
+      renderer: renderer
+    )
+    drawText(
+      leaderboard.missionProgressLine(),
+      font: fontSmall,
+      x: windowWidth / 2,
+      y: layout.play.y - sc(26),
+      color: SDL_Color(r: 120, g: 242, b: 205, a: 235),
+      centered: true,
+      scaleMultiplier: 0.78,
       renderer: renderer
     )
 
@@ -2299,13 +3122,14 @@ private final class FruitNinjaLinuxApp {
   ) {
     guard let ecto = ectoplasmBladeTex else { return }
     let rad = ghostTiltDeg * .pi / 180.0
-    let dx0 = Double(gSize) * 0.37
-    let dy0 = Double(gSize) * -0.14
+    let dx0 = Double(gSize) * 0.41
+    let dy0 = Double(gSize) * -0.18
     let handX = gx + Int32((dx0 * cos(rad) - dy0 * sin(rad)).rounded())
     let handY = gy + Int32((dx0 * sin(rad) + dy0 * cos(rad)).rounded())
     let swordSize = max(16, Int32((Double(gSize) * 1.15).rounded()))
     let pivotX = Int32((Double(swordSize) * 0.26).rounded())
     let pivotY = Int32((Double(swordSize) * 0.74).rounded())
+    let totalAngle = ghostTiltDeg * 1.25 + swingDeg
     var dst = SDL_Rect(x: handX - pivotX, y: handY - pivotY, w: swordSize, h: swordSize)
     var pivot = SDL_Point(x: pivotX, y: pivotY)
     SDL_SetTextureAlphaMod(ecto.pointer, alpha)
@@ -2314,11 +3138,31 @@ private final class FruitNinjaLinuxApp {
       ecto.pointer,
       nil,
       &dst,
-      ghostTiltDeg * 1.25 + swingDeg,
+      totalAngle,
       &pivot,
       SDL_FLIP_NONE
     )
     SDL_SetTextureAlphaMod(ecto.pointer, 255)
+    if let hand = ghostHandTex {
+      let handSize = max(18, Int32((Double(gSize) * 0.42).rounded()))
+      var handDst = SDL_Rect(
+        x: handX - handSize / 2,
+        y: handY - handSize / 2,
+        w: handSize,
+        h: handSize
+      )
+      SDL_SetTextureAlphaMod(hand.pointer, alpha)
+      SDL_RenderCopyEx(
+        renderer,
+        hand.pointer,
+        nil,
+        &handDst,
+        totalAngle,
+        nil,
+        SDL_FLIP_NONE
+      )
+      SDL_SetTextureAlphaMod(hand.pointer, 255)
+    }
   }
 
   private func fillCircle(renderer: OpaquePointer, cx: Int32, cy: Int32, radius: Int32) {
@@ -2350,6 +3194,7 @@ private final class FruitNinjaLinuxApp {
     color: SDL_Color,
     centered: Bool,
     vCentered: Bool = false,
+    scaleMultiplier: Double = 1.0,
     renderer: OpaquePointer
   ) {
     guard let font, !text.isEmpty,
@@ -2358,7 +3203,7 @@ private final class FruitNinjaLinuxApp {
     defer { SDL_FreeSurface(surface) }
     guard let texture = SDL_CreateTextureFromSurface(renderer, surface) else { return }
     defer { SDL_DestroyTexture(texture) }
-    let scale = uiScale() / 1.75
+    let scale = (uiScale() / 1.75) * scaleMultiplier
     let w = max(1, Int32((Double(surface.pointee.w) * scale).rounded()))
     let h = max(1, Int32((Double(surface.pointee.h) * scale).rounded()))
     var dst = SDL_Rect(
