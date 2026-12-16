@@ -12,6 +12,17 @@ private enum AppScreen {
   case gameOver
 }
 
+private struct ManagedTexture {
+  let pointer: OpaquePointer
+  let width: Int32
+  let height: Int32
+
+  var aspect: Double {
+    guard height > 0 else { return 1.0 }
+    return Double(width) / Double(height)
+  }
+}
+
 private struct TrailSegment {
   let from: Vector2
   let to: Vector2
@@ -29,6 +40,12 @@ private struct SplitHalf {
   var life: Double
 }
 
+private struct SplatterDrop {
+  let dx: Double
+  let dy: Double
+  let radiusScale: Double
+}
+
 private struct SplatterDecal {
   let x: Double
   let y: Double
@@ -36,6 +53,7 @@ private struct SplatterDecal {
   let r: UInt8
   let g: UInt8
   let b: UInt8
+  let drops: [SplatterDrop]
   var life: Double
 }
 
@@ -64,12 +82,17 @@ private final class FruitNinjaLinuxApp {
   private var fontMedium: OpaquePointer?
   private var fontSmall: OpaquePointer?
 
-  private var backgroundTex: OpaquePointer?
-  private var splashTex: OpaquePointer?
-  private var gameOverTex: OpaquePointer?
-  private var pumpkinTextures: [OpaquePointer] = []
-  private var sweetTextures: [OpaquePointer] = []
-  private var pieceTextures: [OpaquePointer] = []
+  private var backgroundTex: ManagedTexture?
+  private var splashTex: ManagedTexture?
+  private var gameOverBackdropTex: ManagedTexture?
+  private var gameOverBannerTex: ManagedTexture?
+  private var panelTex: ManagedTexture?
+  private var primaryButtonTex: ManagedTexture?
+  private var secondaryButtonTex: ManagedTexture?
+  private var phantomTex: ManagedTexture?
+  private var pumpkinTextures: [ManagedTexture] = []
+  private var sweetTextures: [ManagedTexture] = []
+  private var pieceTextures: [ManagedTexture] = []
 
   private var music: OpaquePointer?
   private var sliceSFX: UnsafeMutablePointer<Mix_Chunk>?
@@ -84,6 +107,12 @@ private final class FruitNinjaLinuxApp {
   private var screen: AppScreen = .menu
   private var selectedMode: FruitNinjaMode = .classic
   private var engine = FruitSliceEngine(seed: 1, mode: .classic)
+
+  // Ghost blade-wielding hero state (purely visual — never causes self-collision deaths).
+  private var ghostPos = Vector2(x: 0.5, y: 0.72)
+  private var ghostTarget = Vector2(x: 0.5, y: 0.72)
+  private var ghostTilt = 0.0
+  private var animationClock = 0.0
 
   private var pointerDown = false
   private var lastPointer: Vector2?
@@ -179,6 +208,7 @@ private final class FruitNinjaLinuxApp {
       let now = SDL_GetPerformanceCounter()
       let dt = min(0.05, max(0.0, Double(now - lastCounter) / freq))
       lastCounter = now
+      animationClock += dt
 
       pollEvents()
 
@@ -191,6 +221,7 @@ private final class FruitNinjaLinuxApp {
         }
       }
 
+      updateGhost(dt: dt)
       if shakeRemaining > 0 {
         shakeRemaining = max(0, shakeRemaining - dt)
       }
@@ -202,10 +233,23 @@ private final class FruitNinjaLinuxApp {
 
   private func loadAssets(renderer: OpaquePointer) {
     let imgDir = resourcesPath + "/Images"
-    backgroundTex = loadTexture(imgDir + "/Adaptive/background-wide.jpg", renderer: renderer)
+    backgroundTex =
+      loadTexture(imgDir + "/Adaptive/background-wide.jpg", renderer: renderer)
+      ?? loadTexture(imgDir + "/Adaptive/background-tablet.jpg", renderer: renderer)
       ?? loadTexture(imgDir + "/background.png", renderer: renderer)
-    splashTex = loadTexture(imgDir + "/splashscreen.png", renderer: renderer)
-    gameOverTex = loadTexture(imgDir + "/gameover.png", renderer: renderer)
+    splashTex =
+      loadTexture(imgDir + "/Adaptive/splash-backdrop-tablet.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/Adaptive/splashscreen-tablet.jpg", renderer: renderer)
+      ?? loadTexture(imgDir + "/splashscreen.png", renderer: renderer)
+    gameOverBackdropTex =
+      loadTexture(imgDir + "/Adaptive/gameover-backdrop-tablet.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/Adaptive/gameover-tablet.jpg", renderer: renderer)
+      ?? backgroundTex
+    gameOverBannerTex = loadTexture(imgDir + "/gameover.png", renderer: renderer)
+    panelTex = loadTexture(imgDir + "/leaderboard-panel.png", renderer: renderer)
+    primaryButtonTex = loadTexture(imgDir + "/raid-primary-button-v2.png", renderer: renderer)
+    secondaryButtonTex = loadTexture(imgDir + "/raid-secondary-button-v2.png", renderer: renderer)
+    phantomTex = loadTexture(imgDir + "/phantom.png", renderer: renderer)
 
     for i in 1...3 {
       if let tex = loadTexture(imgDir + "/pumpkin\(i).png", renderer: renderer) {
@@ -222,10 +266,11 @@ private final class FruitNinjaLinuxApp {
     }
 
     let fontDir = resourcesPath + "/Fonts"
-    fontLarge = TTF_OpenFont(fontDir + "/Creepsville.ttf", 54)
-      ?? TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 48)
+    fontLarge =
+      TTF_OpenFont(fontDir + "/Creepsville.ttf", 58)
+      ?? TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 50)
     fontMedium = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 28)
-    fontSmall = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 20)
+    fontSmall = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 19)
 
     if audioReady {
       let audioDir = resourcesPath + "/Audio"
@@ -237,15 +282,36 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
-  private func loadTexture(_ path: String, renderer: OpaquePointer) -> OpaquePointer? {
-    IMG_LoadTexture(renderer, path)
+  private func loadTexture(_ path: String, renderer: OpaquePointer) -> ManagedTexture? {
+    guard let ptr = IMG_LoadTexture(renderer, path) else { return nil }
+    var w: Int32 = 0
+    var h: Int32 = 0
+    SDL_QueryTexture(ptr, nil, nil, &w, &h)
+    guard w > 0, h > 0 else {
+      SDL_DestroyTexture(ptr)
+      return nil
+    }
+    return ManagedTexture(pointer: ptr, width: w, height: h)
   }
 
   private func freeTexturesAndFonts() {
-    [backgroundTex, splashTex, gameOverTex].compactMap { $0 }.forEach { SDL_DestroyTexture($0) }
-    pumpkinTextures.forEach { SDL_DestroyTexture($0) }
-    sweetTextures.forEach { SDL_DestroyTexture($0) }
-    pieceTextures.forEach { SDL_DestroyTexture($0) }
+    let singles: [ManagedTexture?] = [
+      backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex,
+      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex,
+    ]
+    var seen = Set<OpaquePointer>()
+    for case let tex? in singles where seen.insert(tex.pointer).inserted {
+      SDL_DestroyTexture(tex.pointer)
+    }
+    for tex in pumpkinTextures where seen.insert(tex.pointer).inserted {
+      SDL_DestroyTexture(tex.pointer)
+    }
+    for tex in sweetTextures where seen.insert(tex.pointer).inserted {
+      SDL_DestroyTexture(tex.pointer)
+    }
+    for tex in pieceTextures where seen.insert(tex.pointer).inserted {
+      SDL_DestroyTexture(tex.pointer)
+    }
     [fontLarge, fontMedium, fontSmall].compactMap { $0 }.forEach { TTF_CloseFont($0) }
   }
 
@@ -266,7 +332,19 @@ private final class FruitNinjaLinuxApp {
     shakeRemaining = 0
     pointerDown = false
     lastPointer = nil
+    ghostPos = Vector2(x: 0.5, y: 0.72)
+    ghostTarget = ghostPos
+    ghostTilt = 0
     screen = .playing
+  }
+
+  private func updateGhost(dt: Double) {
+    let ease = min(1.0, dt * 16.0)
+    let dx = ghostTarget.x - ghostPos.x
+    let dy = ghostTarget.y - ghostPos.y
+    ghostPos = Vector2(x: ghostPos.x + dx * ease, y: ghostPos.y + dy * ease)
+    let desiredTilt = min(22.0, max(-22.0, dx * 260.0))
+    ghostTilt += (desiredTilt - ghostTilt) * min(1.0, dt * 12.0)
   }
 
   private func pollEvents() {
@@ -277,8 +355,8 @@ private final class FruitNinjaLinuxApp {
         running = false
       case SDL_WINDOWEVENT:
         if event.window.event == UInt8(SDL_WINDOWEVENT_SIZE_CHANGED.rawValue) {
-          windowWidth = max(480, event.window.data1)
-          windowHeight = max(320, event.window.data2)
+          windowWidth = max(640, event.window.data1)
+          windowHeight = max(420, event.window.data2)
         }
       case SDL_KEYDOWN:
         handleKey(event.key.keysym.sym)
@@ -291,15 +369,18 @@ private final class FruitNinjaLinuxApp {
           } else if screen == .gameOver {
             handleGameOverClick(x: x, y: y)
           } else {
+            let point = normalized(x: x, y: y)
             pointerDown = true
-            lastPointer = normalized(x: x, y: y)
+            lastPointer = point
+            ghostTarget = point
           }
         }
       case SDL_MOUSEMOTION:
+        let point = normalized(x: event.motion.x, y: event.motion.y)
+        ghostTarget = point
         if screen == .playing, pointerDown {
-          let point = normalized(x: event.motion.x, y: event.motion.y)
           if let previous = lastPointer {
-            trails.append(TrailSegment(from: previous, to: point, life: 0.18))
+            trails.append(TrailSegment(from: previous, to: point, life: 0.20))
             let events = engine.slice(from: previous, to: point)
             handleEvents(events)
           }
@@ -340,12 +421,12 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func menuButtons() -> [ButtonRect] {
-    let btnW = min(280, windowWidth / 4)
-    let btnH: Int32 = 88
+    let btnW = min(290, max(200, (windowWidth - 120) / 3))
+    let btnH: Int32 = 104
     let gap: Int32 = 24
     let totalW = btnW * 3 + gap * 2
     let startX = (windowWidth - totalW) / 2
-    let y = windowHeight / 2 + 20
+    let y = windowHeight / 2 + 60
     return [
       ButtonRect(
         mode: .classic,
@@ -368,6 +449,16 @@ private final class FruitNinjaLinuxApp {
     ]
   }
 
+  private func gameOverButtonRects() -> (play: SDL_Rect, modes: SDL_Rect) {
+    let btnW: Int32 = 210
+    let btnH: Int32 = 64
+    let gap: Int32 = 24
+    let y = windowHeight / 2 + 110
+    let play = SDL_Rect(x: windowWidth / 2 - btnW - gap / 2, y: y, w: btnW, h: btnH)
+    let modes = SDL_Rect(x: windowWidth / 2 + gap / 2, y: y, w: btnW, h: btnH)
+    return (play, modes)
+  }
+
   private func handleMenuClick(x: Int32, y: Int32) {
     for button in menuButtons() where contains(button.rect, x: x, y: y) {
       startRun(mode: button.mode)
@@ -376,21 +467,10 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func handleGameOverClick(x: Int32, y: Int32) {
-    let playRect = SDL_Rect(
-      x: windowWidth / 2 - 190,
-      y: windowHeight / 2 + 90,
-      w: 180,
-      h: 56
-    )
-    let modesRect = SDL_Rect(
-      x: windowWidth / 2 + 10,
-      y: windowHeight / 2 + 90,
-      w: 180,
-      h: 56
-    )
-    if contains(playRect, x: x, y: y) {
+    let rects = gameOverButtonRects()
+    if contains(rects.play, x: x, y: y) {
       startRun(mode: selectedMode)
-    } else if contains(modesRect, x: x, y: y) {
+    } else if contains(rects.modes, x: x, y: y) {
       screen = .menu
     }
   }
@@ -398,22 +478,11 @@ private final class FruitNinjaLinuxApp {
   private func handleEvents(_ events: [FruitNinjaEvent]) {
     for event in events {
       switch event {
-      case .sliced(_, let kind, let pos, let angle, _):
-        let isPumpkin = (kind == .pumpkin)
-        if isPumpkin {
+      case .sliced(let id, let kind, let pos, let angle, _):
+        if kind == .pumpkin {
           playSFX(sliceSFX)
           spawnSplitHalves(at: pos, cutAngle: angle)
-          splatters.append(
-            SplatterDecal(
-              x: pos.x,
-              y: pos.y,
-              radius: 0.048,
-              r: 255,
-              g: 128,
-              b: 24,
-              life: 2.2
-            )
-          )
+          splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
         }
       case .combo(let count, let bonus, let pos):
         playSFX(dingSFX)
@@ -423,11 +492,11 @@ private final class FruitNinjaLinuxApp {
           FloatingCallout(
             text: "\(count)X COMBO! +\(bonus)",
             x: pos.x,
-            y: pos.y - 0.05,
+            y: max(0.18, pos.y - 0.06),
             r: 255,
             g: 230,
-            b: 70,
-            life: 1.0,
+            b: 75,
+            life: 1.05,
             large: true
           )
         )
@@ -464,7 +533,7 @@ private final class FruitNinjaLinuxApp {
           FloatingCallout(
             text: label,
             x: pos.x,
-            y: pos.y,
+            y: max(0.18, pos.y),
             r: color.0,
             g: color.1,
             b: color.2,
@@ -472,17 +541,18 @@ private final class FruitNinjaLinuxApp {
             large: true
           )
         )
-      case .bombSliced(_, let pos, let fatal):
+      case .bombSliced(let id, let pos, let fatal):
         playSFX(explodeSFX)
         triggerShake(intensity: 12, duration: 0.35)
+        splatters.append(makeSplatter(at: pos, seed: id, r: 175, g: 55, b: 225))
         callouts.append(
           FloatingCallout(
             text: fatal ? "BOOM!" : "BOOM! -10",
             x: pos.x,
             y: pos.y,
             r: 255,
-            g: 75,
-            b: 75,
+            g: 80,
+            b: 80,
             life: 1.0,
             large: true
           )
@@ -509,9 +579,32 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func makeSplatter(at pos: Vector2, seed: Int, r: UInt8, g: UInt8, b: UInt8)
+    -> SplatterDecal
+  {
+    var rng = SwiftCore.SeededRandomNumberGenerator(seed: UInt64(max(1, seed * 7_919)))
+    var drops: [SplatterDrop] = [SplatterDrop(dx: 0, dy: 0, radiusScale: 0.7)]
+    for _ in 0..<7 {
+      let ang = rng.nextDouble() * .pi * 2
+      let dist = 0.55 + rng.nextDouble() * 1.15
+      let scale = 0.16 + rng.nextDouble() * 0.28
+      drops.append(SplatterDrop(dx: cos(ang) * dist, dy: sin(ang) * dist, radiusScale: scale))
+    }
+    return SplatterDecal(
+      x: pos.x,
+      y: pos.y,
+      radius: 0.044,
+      r: r,
+      g: g,
+      b: b,
+      drops: drops,
+      life: 2.2
+    )
+  }
+
   private func spawnSplitHalves(at pos: Vector2, cutAngle: Double) {
     let perp = cutAngle + .pi / 2
-    let spread = 0.24
+    let spread = 0.25
     for i in 0..<2 {
       let dir = i == 0 ? -1.0 : 1.0
       halves.append(
@@ -520,10 +613,10 @@ private final class FruitNinjaLinuxApp {
           x: pos.x,
           y: pos.y,
           vx: cos(perp) * dir * spread,
-          vy: sin(perp) * dir * spread - 0.28,
+          vy: sin(perp) * dir * spread - 0.30,
           rotation: cutAngle,
           spin: dir * 6.5,
-          life: 0.9
+          life: 0.95
         )
       )
     }
@@ -564,6 +657,7 @@ private final class FruitNinjaLinuxApp {
         r: decal.r,
         g: decal.g,
         b: decal.b,
+        drops: decal.drops,
         life: life
       )
     }
@@ -587,7 +681,7 @@ private final class FruitNinjaLinuxApp {
     let shakeX: Int32
     let shakeY: Int32
     if shakeRemaining > 0 {
-      let s = Int32(shakeIntensity * (shakeRemaining / 0.35))
+      let s = max(1, Int32(shakeIntensity * (shakeRemaining / 0.35)))
       shakeX = Int32.random(in: -s...s)
       shakeY = Int32.random(in: -s...s)
     } else {
@@ -595,16 +689,17 @@ private final class FruitNinjaLinuxApp {
       shakeY = 0
     }
 
-    var fullRect = SDL_Rect(x: shakeX, y: shakeY, w: windowWidth, h: windowHeight)
-    if let bg = backgroundTex {
-      SDL_RenderCopy(renderer, bg, nil, &fullRect)
-    } else {
-      SDL_SetRenderDrawColor(renderer, 18, 16, 30, 255)
-      SDL_RenderClear(renderer)
-    }
-
-    // Power tint overlay.
-    if screen == .playing {
+    var fullRect = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    switch screen {
+    case .menu:
+      renderMenu(renderer: renderer)
+    case .playing:
+      if let bg = backgroundTex {
+        drawCover(bg, into: fullRect, offsetX: shakeX, offsetY: shakeY, renderer: renderer)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 18, 16, 30, 255)
+        SDL_RenderClear(renderer)
+      }
       if engine.powerState.isFrozen {
         SDL_SetRenderDrawColor(renderer, 40, 180, 255, 42)
         SDL_RenderFillRect(renderer, &fullRect)
@@ -612,16 +707,9 @@ private final class FruitNinjaLinuxApp {
         SDL_SetRenderDrawColor(renderer, 255, 160, 25, 36)
         SDL_RenderFillRect(renderer, &fullRect)
       }
-    }
-
-    switch screen {
-    case .menu:
-      renderMenu(renderer: renderer)
-    case .playing:
       renderArena(renderer: renderer, shakeX: shakeX, shakeY: shakeY)
       renderHUD(renderer: renderer)
     case .gameOver:
-      renderArena(renderer: renderer, shakeX: 0, shakeY: 0)
       renderGameOver(renderer: renderer)
     }
 
@@ -629,46 +717,71 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func renderMenu(renderer: OpaquePointer) {
+    let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
     if let splash = splashTex {
-      var bg = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
-      SDL_SetTextureAlphaMod(splash, 150)
-      SDL_RenderCopy(renderer, splash, nil, &bg)
+      drawCover(splash, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+    } else if let bg = backgroundTex {
+      drawCover(bg, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+    } else {
+      SDL_SetRenderDrawColor(renderer, 18, 14, 30, 255)
+      SDL_RenderClear(renderer)
     }
-    var shade = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
-    SDL_SetRenderDrawColor(renderer, 12, 8, 22, 130)
+
+    var shade = full
+    SDL_SetRenderDrawColor(renderer, 10, 6, 20, 120)
     SDL_RenderFillRect(renderer, &shade)
+
+    // Floating ghost hero above title cards.
+    if let phantom = phantomTex {
+      let bob = Int32(sin(animationClock * 2.6) * 10.0)
+      drawFit(
+        phantom,
+        centerX: windowWidth / 2,
+        centerY: windowHeight / 2 - 175 + bob,
+        maxWidth: 138,
+        maxHeight: 138,
+        angleDeg: sin(animationClock * 1.4) * 5.0,
+        renderer: renderer
+      )
+    }
 
     drawText(
       "PUMKIN RAID",
       font: fontLarge,
       x: windowWidth / 2,
-      y: windowHeight / 2 - 120,
-      color: SDL_Color(r: 255, g: 165, b: 40, a: 255),
+      y: windowHeight / 2 - 86,
+      color: SDL_Color(r: 255, g: 170, b: 45, a: 255),
       centered: true,
       renderer: renderer
     )
     drawText(
-      "Slice fast. Dodge bombs. Chase 3X combos.",
+      "Slice with your ghost blade. Dodge cursed bombs. Chase 3X combos.",
       font: fontSmall,
       x: windowWidth / 2,
-      y: windowHeight / 2 - 55,
-      color: SDL_Color(r: 235, g: 240, b: 255, a: 220),
+      y: windowHeight / 2 - 16,
+      color: SDL_Color(r: 235, g: 242, b: 255, a: 235),
       centered: true,
       renderer: renderer
     )
 
     for button in menuButtons() {
       var r = button.rect
-      SDL_SetRenderDrawColor(renderer, 36, 22, 54, 230)
-      SDL_RenderFillRect(renderer, &r)
-      SDL_SetRenderDrawColor(renderer, 255, 165, 55, 255)
+      if let panel = panelTex {
+        SDL_SetTextureAlphaMod(panel.pointer, 225)
+        drawCover(panel, into: r, offsetX: 0, offsetY: 0, renderer: renderer)
+        SDL_SetTextureAlphaMod(panel.pointer, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 36, 22, 54, 235)
+        SDL_RenderFillRect(renderer, &r)
+      }
+      SDL_SetRenderDrawColor(renderer, 255, 175, 65, 235)
       SDL_RenderDrawRect(renderer, &r)
       drawText(
         button.title,
         font: fontMedium,
         x: r.x + r.w / 2,
-        y: r.y + 18,
-        color: SDL_Color(r: 255, g: 235, b: 190, a: 255),
+        y: r.y + 22,
+        color: SDL_Color(r: 255, g: 238, b: 196, a: 255),
         centered: true,
         renderer: renderer
       )
@@ -676,8 +789,8 @@ private final class FruitNinjaLinuxApp {
         button.subtitle,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + 52,
-        color: SDL_Color(r: 185, g: 215, b: 255, a: 230),
+        y: r.y + 62,
+        color: SDL_Color(r: 190, g: 222, b: 255, a: 240),
         centered: true,
         renderer: renderer
       )
@@ -687,103 +800,123 @@ private final class FruitNinjaLinuxApp {
   private func renderArena(renderer: OpaquePointer, shakeX: Int32, shakeY: Int32) {
     let w = Double(windowWidth)
     let h = Double(windowHeight)
+    let minDim = min(w, h)
 
-    // Splatters behind objects.
+    // Organic circular juice splatter decals behind active sprites.
     for decal in splatters {
-      let alpha = UInt8(min(200, max(0, Int(decal.life / 2.2 * 140))))
-      let size = Int32(decal.radius * min(w, h) * 1.8)
-      var r = SDL_Rect(
-        x: Int32(decal.x * w) - size / 2 + shakeX,
-        y: Int32(decal.y * h) - size / 2 + shakeY,
-        w: size,
-        h: size
-      )
+      let alpha = UInt8(min(185, max(0, Int(decal.life / 2.2 * 135))))
+      let baseR = decal.radius * minDim
+      let cx = Int32(decal.x * w) + shakeX
+      let cy = Int32(decal.y * h) + shakeY
       SDL_SetRenderDrawColor(renderer, decal.r, decal.g, decal.b, alpha)
-      SDL_RenderFillRect(renderer, &r)
+      for drop in decal.drops {
+        let dr = max(3, Int32(baseR * drop.radiusScale))
+        fillCircle(
+          renderer: renderer,
+          cx: cx + Int32(drop.dx * baseR),
+          cy: cy + Int32(drop.dy * baseR),
+          radius: dr
+        )
+      }
     }
 
-    // Active tossed items.
+    // Active tossed items (strict aspect-fit).
     for item in engine.items {
       let cx = Int32(item.position.x * w) + shakeX
       let cy = Int32(item.position.y * h) + shakeY
-      let diameter = Int32(item.radius * min(w, h) * 2.15)
-      var dst = SDL_Rect(x: cx - diameter / 2, y: cy - diameter / 2, w: diameter, h: diameter)
+      let maxDim = Int32(item.radius * minDim * 2.35)
       let deg = item.rotation * 180.0 / .pi
 
       switch item.kind {
       case .pumpkin:
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 65)
+        fillCircle(renderer: renderer, cx: cx, cy: cy + 6, radius: maxDim / 2 - 4)
         if !pumpkinTextures.isEmpty {
           let tex = pumpkinTextures[item.variant % pumpkinTextures.count]
-          SDL_SetTextureColorMod(tex, 255, 255, 255)
-          SDL_RenderCopyEx(renderer, tex, nil, &dst, deg, nil, SDL_FLIP_NONE)
-        } else {
-          SDL_SetRenderDrawColor(renderer, 245, 125, 25, 255)
-          SDL_RenderFillRect(renderer, &dst)
+          SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
         }
       case .bomb:
-        var aura = SDL_Rect(
-          x: dst.x - 6,
-          y: dst.y - 6,
-          w: dst.w + 12,
-          h: dst.h + 12
-        )
-        SDL_SetRenderDrawColor(renderer, 210, 40, 235, 120)
-        SDL_RenderDrawRect(renderer, &aura)
+        let pulse = Int32(sin(animationClock * 10.0) * 5.0)
+        SDL_SetRenderDrawColor(renderer, 205, 45, 240, 88)
+        fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 8 + pulse)
         if let tex = pumpkinTextures.first {
-          SDL_SetTextureColorMod(tex, 150, 40, 200)
-          SDL_RenderCopyEx(renderer, tex, nil, &dst, deg, nil, SDL_FLIP_NONE)
-          SDL_SetTextureColorMod(tex, 255, 255, 255)
-        } else {
-          SDL_SetRenderDrawColor(renderer, 165, 35, 205, 255)
-          SDL_RenderFillRect(renderer, &dst)
+          SDL_SetTextureColorMod(tex.pointer, 155, 42, 210)
+          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
+          SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
         }
       case .power(let power):
+        let glow: (UInt8, UInt8, UInt8)
+        switch power {
+        case .freeze: glow = (80, 228, 255)
+        case .frenzy: glow = (255, 218, 48)
+        case .doubleScore: glow = (85, 245, 125)
+        }
+        SDL_SetRenderDrawColor(renderer, glow.0, glow.1, glow.2, 80)
+        fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 6)
         if !sweetTextures.isEmpty {
           let tex = sweetTextures[item.variant % sweetTextures.count]
-          switch power {
-          case .freeze: SDL_SetTextureColorMod(tex, 90, 230, 255)
-          case .frenzy: SDL_SetTextureColorMod(tex, 255, 220, 50)
-          case .doubleScore: SDL_SetTextureColorMod(tex, 90, 245, 125)
-          }
-          SDL_RenderCopyEx(renderer, tex, nil, &dst, deg, nil, SDL_FLIP_NONE)
-          SDL_SetTextureColorMod(tex, 255, 255, 255)
-        } else {
-          SDL_SetRenderDrawColor(renderer, 90, 230, 255, 255)
-          SDL_RenderFillRect(renderer, &dst)
+          SDL_SetTextureColorMod(tex.pointer, glow.0, glow.1, glow.2)
+          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
+          SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
         }
       }
     }
 
-    // Flying split halves.
+    // Flying split halves (aspect-fit).
     for half in halves {
-      let alpha = UInt8(min(255, max(0, Int(half.life / 0.9 * 255))))
-      let size = Int32(0.08 * min(w, h))
-      var dst = SDL_Rect(
-        x: Int32(half.x * w) - size / 2 + shakeX,
-        y: Int32(half.y * h) - size / 2 + shakeY,
-        w: size,
-        h: size
-      )
+      let alpha = UInt8(min(255, max(0, Int(half.life / 0.95 * 255))))
+      let maxDim = Int32(0.095 * minDim)
       if !pieceTextures.isEmpty {
         let tex = pieceTextures[half.variant % pieceTextures.count]
-        SDL_SetTextureAlphaMod(tex, alpha)
-        SDL_RenderCopyEx(renderer, tex, nil, &dst, half.rotation * 180.0 / .pi, nil, SDL_FLIP_NONE)
-        SDL_SetTextureAlphaMod(tex, 255)
+        SDL_SetTextureAlphaMod(tex.pointer, alpha)
+        drawFit(
+          tex,
+          centerX: Int32(half.x * w) + shakeX,
+          centerY: Int32(half.y * h) + shakeY,
+          maxWidth: maxDim,
+          maxHeight: maxDim,
+          angleDeg: half.rotation * 180.0 / .pi,
+          renderer: renderer
+        )
+        SDL_SetTextureAlphaMod(tex.pointer, 255)
       }
     }
 
-    // Tapered glowing blade trail.
+    // Ghost blade-wielding hero (smoothly follows cursor, purely visual).
+    let gx = Int32(ghostPos.x * w) + shakeX
+    let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
+    let gSize = Int32(0.115 * minDim)
+    SDL_SetRenderDrawColor(renderer, 125, 232, 255, pointerDown ? 78 : 42)
+    fillCircle(renderer: renderer, cx: gx, cy: gy, radius: gSize / 2)
+    if let phantom = phantomTex {
+      drawFit(
+        phantom,
+        centerX: gx,
+        centerY: gy,
+        maxWidth: gSize,
+        maxHeight: gSize,
+        angleDeg: ghostTilt,
+        renderer: renderer
+      )
+    }
+
+    // Glowing multi-layer tapered blade trail.
     for seg in trails {
-      let ratio = seg.life / 0.18
-      let alpha = UInt8(min(255, max(0, Int(ratio * 255))))
-      SDL_SetRenderDrawColor(renderer, 160, 240, 255, alpha)
+      let ratio = seg.life / 0.20
+      let outerAlpha = UInt8(min(200, max(0, Int(ratio * 180))))
+      let coreAlpha = UInt8(min(255, max(0, Int(ratio * 255))))
       let x1 = Int32(seg.from.x * w)
       let y1 = Int32(seg.from.y * h)
       let x2 = Int32(seg.to.x * w)
       let y2 = Int32(seg.to.y * h)
+      SDL_SetRenderDrawColor(renderer, 85, 225, 255, outerAlpha)
+      for ox in Int32(-2)...Int32(2) {
+        SDL_RenderDrawLine(renderer, x1 + ox, y1, x2 + ox, y2)
+        SDL_RenderDrawLine(renderer, x1, y1 + ox, x2, y2 + ox)
+      }
+      SDL_SetRenderDrawColor(renderer, 255, 255, 255, coreAlpha)
       SDL_RenderDrawLine(renderer, x1, y1, x2, y2)
-      SDL_RenderDrawLine(renderer, x1 + 1, y1, x2 + 1, y2)
-      SDL_RenderDrawLine(renderer, x1, y1 + 1, x2, y2 + 1)
     }
 
     // Floating callouts.
@@ -805,9 +938,9 @@ private final class FruitNinjaLinuxApp {
     drawText(
       "\(engine.score)",
       font: fontLarge,
-      x: 24,
-      y: 12,
-      color: SDL_Color(r: 255, g: 225, b: 120, a: 255),
+      x: 28,
+      y: 16,
+      color: SDL_Color(r: 255, g: 228, b: 128, a: 255),
       centered: false,
       renderer: renderer
     )
@@ -815,25 +948,24 @@ private final class FruitNinjaLinuxApp {
     if engine.mode == .classic {
       let lives = engine.lives
       for i in 0..<3 {
-        var box = SDL_Rect(x: windowWidth - 130 + Int32(i * 38), y: 24, w: 28, h: 28)
+        let cx = windowWidth - 118 + Int32(i * 38)
+        let cy: Int32 = 42
         if i < lives {
-          SDL_SetRenderDrawColor(renderer, 255, 78, 78, 255)
+          SDL_SetRenderDrawColor(renderer, 255, 82, 82, 255)
         } else {
-          SDL_SetRenderDrawColor(renderer, 60, 42, 52, 180)
+          SDL_SetRenderDrawColor(renderer, 58, 38, 52, 165)
         }
-        SDL_RenderFillRect(renderer, &box)
-        SDL_SetRenderDrawColor(renderer, 255, 220, 200, 200)
-        SDL_RenderDrawRect(renderer, &box)
+        fillCircle(renderer: renderer, cx: cx, cy: cy, radius: 13)
       }
     } else if let remaining = engine.remainingSeconds {
       let secs = Int(ceil(remaining))
       drawText(
         "\(secs)s",
         font: fontLarge,
-        x: windowWidth - 110,
-        y: 12,
+        x: windowWidth - 118,
+        y: 16,
         color: secs <= 10
-          ? SDL_Color(r: 255, g: 90, b: 90, a: 255)
+          ? SDL_Color(r: 255, g: 92, b: 92, a: 255)
           : SDL_Color(r: 185, g: 235, b: 255, a: 255),
         centered: false,
         renderer: renderer
@@ -845,7 +977,7 @@ private final class FruitNinjaLinuxApp {
         "FREEZE",
         font: fontMedium,
         x: windowWidth / 2,
-        y: 22,
+        y: 26,
         color: SDL_Color(r: 85, g: 225, b: 255, a: 255),
         centered: true,
         renderer: renderer
@@ -855,7 +987,7 @@ private final class FruitNinjaLinuxApp {
         "FRENZY!",
         font: fontMedium,
         x: windowWidth / 2,
-        y: 22,
+        y: 26,
         color: SDL_Color(r: 255, g: 210, b: 50, a: 255),
         centered: true,
         renderer: renderer
@@ -865,7 +997,7 @@ private final class FruitNinjaLinuxApp {
         "2X SCORE",
         font: fontMedium,
         x: windowWidth / 2,
-        y: 22,
+        y: 26,
         color: SDL_Color(r: 90, g: 245, b: 125, a: 255),
         centered: true,
         renderer: renderer
@@ -874,29 +1006,55 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func renderGameOver(renderer: OpaquePointer) {
-    var shade = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
-    SDL_SetRenderDrawColor(renderer, 16, 6, 16, 185)
+    let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    if let bg = gameOverBackdropTex {
+      drawCover(bg, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+    }
+    var shade = full
+    SDL_SetRenderDrawColor(renderer, 12, 6, 18, 150)
     SDL_RenderFillRect(renderer, &shade)
 
-    if let over = gameOverTex {
-      var banner = SDL_Rect(
-        x: windowWidth / 2 - 190,
-        y: windowHeight / 2 - 180,
-        w: 380,
-        h: 120
+    if let over = gameOverBannerTex {
+      drawFit(
+        over,
+        centerX: windowWidth / 2,
+        centerY: windowHeight / 2 - 148,
+        maxWidth: 420,
+        maxHeight: 130,
+        angleDeg: 0,
+        renderer: renderer
       )
-      SDL_RenderCopy(renderer, over, nil, &banner)
     } else {
       drawText(
         "GAME OVER",
         font: fontLarge,
         x: windowWidth / 2,
-        y: windowHeight / 2 - 140,
+        y: windowHeight / 2 - 180,
         color: SDL_Color(r: 255, g: 95, b: 95, a: 255),
         centered: true,
         renderer: renderer
       )
     }
+
+    // Styled stats card using leaderboard-panel.png.
+    let cardW = min(540, windowWidth - 80)
+    let cardH: Int32 = 136
+    var card = SDL_Rect(
+      x: (windowWidth - cardW) / 2,
+      y: windowHeight / 2 - 60,
+      w: cardW,
+      h: cardH
+    )
+    if let panel = panelTex {
+      SDL_SetTextureAlphaMod(panel.pointer, 235)
+      drawCover(panel, into: card, offsetX: 0, offsetY: 0, renderer: renderer)
+      SDL_SetTextureAlphaMod(panel.pointer, 255)
+    } else {
+      SDL_SetRenderDrawColor(renderer, 28, 18, 42, 235)
+      SDL_RenderFillRect(renderer, &card)
+    }
+    SDL_SetRenderDrawColor(renderer, 255, 175, 75, 220)
+    SDL_RenderDrawRect(renderer, &card)
 
     let reasonText: String
     switch engine.endReason {
@@ -909,8 +1067,8 @@ private final class FruitNinjaLinuxApp {
       reasonText,
       font: fontMedium,
       x: windowWidth / 2,
-      y: windowHeight / 2 - 42,
-      color: SDL_Color(r: 255, g: 205, b: 155, a: 255),
+      y: card.y + 22,
+      color: SDL_Color(r: 255, g: 208, b: 150, a: 255),
       centered: true,
       renderer: renderer
     )
@@ -918,53 +1076,116 @@ private final class FruitNinjaLinuxApp {
       "Score: \(engine.score)   •   Sliced: \(engine.slicedCount)   •   Best Combo: \(engine.bestCombo)",
       font: fontSmall,
       x: windowWidth / 2,
-      y: windowHeight / 2 + 12,
-      color: SDL_Color(r: 235, g: 245, b: 255, a: 255),
+      y: card.y + 78,
+      color: SDL_Color(r: 238, g: 245, b: 255, a: 255),
       centered: true,
       renderer: renderer
     )
 
-    let playRect = SDL_Rect(
-      x: windowWidth / 2 - 190,
-      y: windowHeight / 2 + 90,
-      w: 180,
-      h: 56
-    )
-    let modesRect = SDL_Rect(
-      x: windowWidth / 2 + 10,
-      y: windowHeight / 2 + 90,
-      w: 180,
-      h: 56
-    )
-    var p = playRect
-    var m = modesRect
-    SDL_SetRenderDrawColor(renderer, 220, 110, 28, 240)
-    SDL_RenderFillRect(renderer, &p)
-    SDL_SetRenderDrawColor(renderer, 255, 235, 190, 255)
-    SDL_RenderDrawRect(renderer, &p)
+    let rects = gameOverButtonRects()
+    if let primary = primaryButtonTex {
+      drawFit(
+        primary,
+        centerX: rects.play.x + rects.play.w / 2,
+        centerY: rects.play.y + rects.play.h / 2,
+        maxWidth: rects.play.w,
+        maxHeight: rects.play.h,
+        angleDeg: 0,
+        renderer: renderer
+      )
+    } else {
+      var p = rects.play
+      SDL_SetRenderDrawColor(renderer, 220, 110, 28, 240)
+      SDL_RenderFillRect(renderer, &p)
+    }
     drawText(
       "PLAY AGAIN",
       font: fontSmall,
-      x: p.x + p.w / 2,
-      y: p.y + 18,
+      x: rects.play.x + rects.play.w / 2,
+      y: rects.play.y + 21,
       color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
       centered: true,
       renderer: renderer
     )
 
-    SDL_SetRenderDrawColor(renderer, 52, 38, 72, 240)
-    SDL_RenderFillRect(renderer, &m)
-    SDL_SetRenderDrawColor(renderer, 180, 215, 255, 255)
-    SDL_RenderDrawRect(renderer, &m)
+    if let secondary = secondaryButtonTex {
+      drawFit(
+        secondary,
+        centerX: rects.modes.x + rects.modes.w / 2,
+        centerY: rects.modes.y + rects.modes.h / 2,
+        maxWidth: rects.modes.w,
+        maxHeight: rects.modes.h,
+        angleDeg: 0,
+        renderer: renderer
+      )
+    } else {
+      var m = rects.modes
+      SDL_SetRenderDrawColor(renderer, 52, 38, 72, 240)
+      SDL_RenderFillRect(renderer, &m)
+    }
     drawText(
       "MODES",
       font: fontSmall,
-      x: m.x + m.w / 2,
-      y: m.y + 18,
+      x: rects.modes.x + rects.modes.w / 2,
+      y: rects.modes.y + 21,
       color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
       centered: true,
       renderer: renderer
     )
+  }
+
+  /// Aspect-fill (`cover`) rendering — crops cleanly instead of squishing/stretching.
+  private func drawCover(
+    _ tex: ManagedTexture,
+    into dst: SDL_Rect,
+    offsetX: Int32,
+    offsetY: Int32,
+    renderer: OpaquePointer
+  ) {
+    let dstAspect = Double(max(1, dst.w)) / Double(max(1, dst.h))
+    let srcAspect = tex.aspect
+    var src = SDL_Rect(x: 0, y: 0, w: tex.width, h: tex.height)
+    if srcAspect > dstAspect {
+      let croppedW = Int32(Double(tex.height) * dstAspect)
+      src.x = (tex.width - croppedW) / 2
+      src.w = croppedW
+    } else {
+      let croppedH = Int32(Double(tex.width) / dstAspect)
+      src.y = (tex.height - croppedH) / 2
+      src.h = croppedH
+    }
+    var out = SDL_Rect(x: dst.x + offsetX, y: dst.y + offsetY, w: dst.w, h: dst.h)
+    SDL_RenderCopy(renderer, tex.pointer, &src, &out)
+  }
+
+  /// Aspect-fit rendering — preserves exact native sprite proportions.
+  private func drawFit(
+    _ tex: ManagedTexture,
+    centerX: Int32,
+    centerY: Int32,
+    maxWidth: Int32,
+    maxHeight: Int32,
+    angleDeg: Double,
+    renderer: OpaquePointer
+  ) {
+    let scale = min(Double(maxWidth) / Double(tex.width), Double(maxHeight) / Double(tex.height))
+    let drawW = max(1, Int32((Double(tex.width) * scale).rounded()))
+    let drawH = max(1, Int32((Double(tex.height) * scale).rounded()))
+    var dst = SDL_Rect(x: centerX - drawW / 2, y: centerY - drawH / 2, w: drawW, h: drawH)
+    if abs(angleDeg) < 0.01 {
+      SDL_RenderCopy(renderer, tex.pointer, nil, &dst)
+    } else {
+      SDL_RenderCopyEx(renderer, tex.pointer, nil, &dst, angleDeg, nil, SDL_FLIP_NONE)
+    }
+  }
+
+  private func fillCircle(renderer: OpaquePointer, cx: Int32, cy: Int32, radius: Int32) {
+    guard radius > 0 else { return }
+    let r2 = radius * radius
+    for dy in (-radius)...radius {
+      let dx = Int32(Double(r2 - dy * dy).squareRoot())
+      SDL_RenderDrawLine(renderer, cx - dx, cy + dy, cx + dx, cy + dy)
+    }
   }
 
   private func drawText(
