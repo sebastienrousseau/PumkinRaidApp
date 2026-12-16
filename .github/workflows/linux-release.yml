@@ -24,6 +24,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install SDL2 and Swift system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libcurl4-openssl-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev pkg-config binutils
+
       - name: Install Swift 6.2
         run: |
           curl -fsSL -O "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
@@ -32,12 +38,6 @@ jobs:
           "$HOME/.local/share/swiftly/bin/swiftly" install 6.2
           rm -f swiftly swiftly-*.tar.gz
           echo "$HOME/.local/share/swiftly/bin" >> "$GITHUB_PATH"
-
-      - name: Install SDL2 development headers
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev pkg-config binutils
 
       - name: Build release binary
         working-directory: Platforms/Linux
