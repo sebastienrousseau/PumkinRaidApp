@@ -135,6 +135,8 @@ private final class FruitNinjaLinuxApp {
   private var primaryButtonTex: ManagedTexture?
   private var secondaryButtonTex: ManagedTexture?
   private var phantomTex: ManagedTexture?
+  private var phantomWieldingTex: ManagedTexture?
+  private var ghostHandTex: ManagedTexture?
   private var ectoplasmBladeTex: ManagedTexture?
   private var bombTex: ManagedTexture?
   private var powerOrbTex: ManagedTexture?
@@ -384,6 +386,8 @@ private final class FruitNinjaLinuxApp {
     phantomTex =
       loadTexture(hdDir + "/phantom-hd.png", renderer: renderer)
       ?? loadTexture(imgDir + "/phantom.png", renderer: renderer)
+    phantomWieldingTex = loadTexture(hdDir + "/phantom-wielding-hd.png", renderer: renderer)
+    ghostHandTex = loadTexture(hdDir + "/ghost-hand-hd.png", renderer: renderer)
     ectoplasmBladeTex = loadTexture(hdDir + "/ectoplasm-blade-hd.png", renderer: renderer)
     bombTex = loadTexture(hdDir + "/bomb-hd.png", renderer: renderer)
     powerOrbTex = loadTexture(hdDir + "/power-orb-hd.png", renderer: renderer)
@@ -489,7 +493,7 @@ private final class FruitNinjaLinuxApp {
   private func freeTexturesAndFonts() {
     let singles: [ManagedTexture?] = [
       backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex,
-      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, ectoplasmBladeTex,
+      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, phantomWieldingTex, ghostHandTex, ectoplasmBladeTex,
       bombTex, powerOrbTex,
     ]
     var seen = Set<OpaquePointer>()
@@ -625,36 +629,40 @@ private final class FruitNinjaLinuxApp {
             let dx = point.x - previous.x
             let dy = point.y - previous.y
             let dist = hypot(dx, dy)
-            if dist > 0.008 {
+            if dist >= 0.0065 {
               ectoplasmSlashAngle = atan2(dy, dx)
               ectoplasmSlashGlow = 1.0
               trails.append(TrailSegment(from: previous, to: point, life: 0.20))
               checkMenuSlice(from: previous, to: point)
+              if dist > 0.048 && whooshCooldown <= 0 {
+                playSFX(whooshSFX, at: point)
+                whooshCooldown = 0.16
+              }
+              lastPointer = point
             }
-            if dist > 0.048 && whooshCooldown <= 0 {
-              playSFX(whooshSFX, at: point)
-              whooshCooldown = 0.16
-            }
+          } else {
+            lastPointer = point
           }
-          lastPointer = point
         } else if screen == .playing, !isPaused, pointerDown {
           if let previous = lastPointer {
             let dx = point.x - previous.x
             let dy = point.y - previous.y
             let dist = hypot(dx, dy)
-            if dist > 0.006 {
+            if dist >= 0.0065 {
               ectoplasmSlashAngle = atan2(dy, dx)
               ectoplasmSlashGlow = 1.0
+              if dist > 0.048 && whooshCooldown <= 0 {
+                playSFX(whooshSFX, at: point)
+                whooshCooldown = 0.16
+              }
+              trails.append(TrailSegment(from: previous, to: point, life: 0.20))
+              let events = engine.slice(from: previous, to: point)
+              handleEvents(events)
+              lastPointer = point
             }
-            if dist > 0.048 && whooshCooldown <= 0 {
-              playSFX(whooshSFX, at: point)
-              whooshCooldown = 0.16
-            }
-            trails.append(TrailSegment(from: previous, to: point, life: 0.20))
-            let events = engine.slice(from: previous, to: point)
-            handleEvents(events)
+          } else {
+            lastPointer = point
           }
-          lastPointer = point
         }
       case SDL_MOUSEBUTTONUP:
         if event.button.button == UInt8(SDL_BUTTON_LEFT) {
@@ -1223,7 +1231,7 @@ private final class FruitNinjaLinuxApp {
     let heroY = max(heroSize / 2 + sc(26), ringTop - sc(215))
     let heroBob = Int32(sin(animationClock * 2.6) * 8.0)
     let heroTilt = sin(animationClock * 1.4) * 5.0
-    if let phantom = phantomTex {
+    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
       drawFit(
         phantom,
         centerX: windowWidth / 2,
@@ -1642,7 +1650,7 @@ private final class FruitNinjaLinuxApp {
     }
     let blinkAlpha: UInt8 =
       hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
-    if let phantom = phantomTex {
+    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
       SDL_SetTextureAlphaMod(phantom.pointer, blinkAlpha)
       drawFit(
         phantom,
@@ -2389,13 +2397,14 @@ private final class FruitNinjaLinuxApp {
   ) {
     guard let ecto = ectoplasmBladeTex else { return }
     let rad = ghostTiltDeg * .pi / 180.0
-    let dx0 = Double(gSize) * 0.37
-    let dy0 = Double(gSize) * -0.14
+    let dx0 = Double(gSize) * 0.41
+    let dy0 = Double(gSize) * -0.18
     let handX = gx + Int32((dx0 * cos(rad) - dy0 * sin(rad)).rounded())
     let handY = gy + Int32((dx0 * sin(rad) + dy0 * cos(rad)).rounded())
     let swordSize = max(16, Int32((Double(gSize) * 1.15).rounded()))
     let pivotX = Int32((Double(swordSize) * 0.26).rounded())
     let pivotY = Int32((Double(swordSize) * 0.74).rounded())
+    let totalAngle = ghostTiltDeg * 1.25 + swingDeg
     var dst = SDL_Rect(x: handX - pivotX, y: handY - pivotY, w: swordSize, h: swordSize)
     var pivot = SDL_Point(x: pivotX, y: pivotY)
     SDL_SetTextureAlphaMod(ecto.pointer, alpha)
@@ -2404,17 +2413,31 @@ private final class FruitNinjaLinuxApp {
       ecto.pointer,
       nil,
       &dst,
-      ghostTiltDeg * 1.25 + swingDeg,
+      totalAngle,
       &pivot,
       SDL_FLIP_NONE
     )
     SDL_SetTextureAlphaMod(ecto.pointer, 255)
-    // Ghost hand clasp cap in front of the grip so fingers visibly wrap around the handle.
-    let claspR = max(4, Int32(Double(gSize) * 0.065))
-    SDL_SetRenderDrawColor(renderer, 20, 20, 20, alpha)
-    fillCircle(renderer: renderer, cx: handX, cy: handY, radius: claspR + 2)
-    SDL_SetRenderDrawColor(renderer, 245, 247, 242, alpha)
-    fillCircle(renderer: renderer, cx: handX, cy: handY, radius: claspR)
+    if let hand = ghostHandTex {
+      let handSize = max(14, Int32((Double(gSize) * 0.30).rounded()))
+      var handDst = SDL_Rect(
+        x: handX - handSize / 2,
+        y: handY - handSize / 2,
+        w: handSize,
+        h: handSize
+      )
+      SDL_SetTextureAlphaMod(hand.pointer, alpha)
+      SDL_RenderCopyEx(
+        renderer,
+        hand.pointer,
+        nil,
+        &handDst,
+        totalAngle,
+        nil,
+        SDL_FLIP_NONE
+      )
+      SDL_SetTextureAlphaMod(hand.pointer, 255)
+    }
   }
 
   private func fillCircle(renderer: OpaquePointer, cx: Int32, cy: Int32, radius: Int32) {
