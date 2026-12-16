@@ -160,6 +160,7 @@ final class AudioManager {
       spatialEngine.detach(oldest)
     }
     let node = AVAudioPlayerNode()
+    let nodeID = ObjectIdentifier(node)
     node.renderingAlgorithm = .HRTFHQ
     node.position = AVAudio3DPoint(
       x: Float((normalizedX - 0.5) * 4.0),
@@ -168,16 +169,20 @@ final class AudioManager {
     )
     spatialEngine.attach(node)
     spatialEngine.connect(node, to: environmentNode, format: buffer.format)
-    node.scheduleBuffer(buffer, at: nil, options: []) { [weak self, weak node] in
+    node.scheduleBuffer(buffer, at: nil, options: []) { [weak self] in
       Task { @MainActor in
-        guard let self, let node else { return }
-        self.spatialNodes.removeAll { $0 === node }
-        self.spatialEngine.detach(node)
+        self?.detachSpatialNode(id: nodeID)
       }
     }
     node.play()
     spatialNodes.append(node)
     return true
+  }
+
+  private func detachSpatialNode(id: ObjectIdentifier) {
+    guard let idx = spatialNodes.firstIndex(where: { ObjectIdentifier($0) == id }) else { return }
+    let node = spatialNodes.remove(at: idx)
+    spatialEngine.detach(node)
   }
 
   private func configureSpatialEngine() {
