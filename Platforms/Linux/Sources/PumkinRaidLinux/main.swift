@@ -599,7 +599,7 @@ private final class FruitNinjaLinuxApp {
           if let previous = lastPointer {
             let dist = hypot(point.x - previous.x, point.y - previous.y)
             if dist > 0.048 && whooshCooldown <= 0 {
-              playSFX(whooshSFX)
+              playSFX(whooshSFX, at: point)
               whooshCooldown = 0.16
             }
             trails.append(TrailSegment(from: previous, to: point, life: 0.20))
@@ -768,12 +768,12 @@ private final class FruitNinjaLinuxApp {
       switch event {
       case .sliced(let id, let kind, let pos, let angle, _):
         if kind == .pumpkin {
-          playSFX(sliceSFX)
+          playSFX(sliceSFX, at: pos)
           spawnSplitHalves(at: pos, cutAngle: angle)
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
         }
       case .bossHit(_, let remainingHP, let pos):
-        playSFX(sliceSFX)
+        playSFX(sliceSFX, at: pos)
         hitStopRemaining = 0.025
         triggerShake(intensity: 6.0, duration: 0.14)
         callouts.append(
@@ -791,9 +791,9 @@ private final class FruitNinjaLinuxApp {
       case .combo(let count, let bonus, let pos):
         if !comboChimeChunks.isEmpty {
           let pitchIdx = min(comboChimeChunks.count - 1, max(0, count - 3))
-          playSFX(comboChimeChunks[pitchIdx])
+          playSFX(comboChimeChunks[pitchIdx], at: pos)
         } else {
-          playSFX(dingSFX)
+          playSFX(dingSFX, at: pos)
         }
         hitStopRemaining = 0.035
         triggerShake(intensity: min(10, Double(count) * 2.2), duration: 0.22)
@@ -810,7 +810,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .critical(_, let bonus, let pos):
-        playSFX(dingSFX)
+        playSFX(dingSFX, at: pos)
         callouts.append(
           FloatingCallout(
             text: "CRIT +\(bonus)!",
@@ -824,7 +824,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .powerActivated(let power, let pos):
-        playSFX(dingSFX)
+        playSFX(dingSFX, at: pos)
         let label: String
         let color: (UInt8, UInt8, UInt8)
         switch power {
@@ -851,7 +851,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .bombSliced(let id, let pos, let fatal):
-        playSFX(explodeSFX)
+        playSFX(explodeSFX, at: pos)
         triggerShake(intensity: 12, duration: 0.35)
         splatters.append(makeSplatter(at: pos, seed: id, r: 175, g: 55, b: 225))
         callouts.append(
@@ -882,11 +882,11 @@ private final class FruitNinjaLinuxApp {
       case .ghostHit(let id, let kind, let remainingLives, let pos):
         damageFlashRemaining = 0.35
         if kind == .bomb {
-          playSFX(explodeSFX)
+          playSFX(explodeSFX, at: pos)
           triggerShake(intensity: 12, duration: 0.32)
           splatters.append(makeSplatter(at: pos, seed: id, r: 220, g: 55, b: 95))
         } else {
-          playSFX(screamSFX)
+          playSFX(screamSFX, at: pos)
           triggerShake(intensity: 8, duration: 0.25)
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 125, b: 35))
         }
@@ -2097,9 +2097,21 @@ private final class FruitNinjaLinuxApp {
     SDL_RenderCopy(renderer, texture, nil, &dst)
   }
 
-  private func playSFX(_ chunk: UnsafeMutablePointer<Mix_Chunk>?) {
+  private func playSFX(_ chunk: UnsafeMutablePointer<Mix_Chunk>?, at position: Vector2? = nil) {
     guard audioReady, let chunk else { return }
-    Mix_PlayChannel(-1, chunk, 0)
+    let channel = Mix_PlayChannel(-1, chunk, 0)
+    guard channel >= 0 else { return }
+    if let pos = position {
+      let pan = min(1.0, max(-1.0, (pos.x - 0.5) * 1.85))
+      let left = UInt8(min(255, max(28, Int((1.0 - max(0.0, pan)) * 255.0))))
+      let right = UInt8(min(255, max(28, Int((1.0 + min(0.0, pan)) * 255.0))))
+      Mix_SetPanning(channel, left, right)
+      let dist = UInt8(min(90, Int(abs(pos.y - 0.5) * 60.0)))
+      Mix_SetDistance(channel, dist)
+    } else {
+      Mix_SetPanning(channel, 255, 255)
+      Mix_SetDistance(channel, 0)
+    }
   }
 
   private func contains(_ rect: SDL_Rect, x: Int32, y: Int32) -> Bool {
