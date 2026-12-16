@@ -2419,7 +2419,7 @@ private final class FruitNinjaLinuxApp {
     )
     SDL_SetTextureAlphaMod(ecto.pointer, 255)
     if let hand = ghostHandTex {
-      let handSize = max(14, Int32((Double(gSize) * 0.30).rounded()))
+      let handSize = max(18, Int32((Double(gSize) * 0.42).rounded()))
       var handDst = SDL_Rect(
         x: handX - handSize / 2,
         y: handY - handSize / 2,
