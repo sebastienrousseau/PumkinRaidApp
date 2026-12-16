@@ -39,6 +39,10 @@ enum AssetLoader {
     case "background-wide": "background-wide-hd"
     case "splash-backdrop-tablet", "splashscreen-tablet": "splash-wide-hd"
     case "gameover-backdrop-tablet", "gameover-tablet": "gameover-wide-hd"
+    case "gameovertext1": "gameover-banner-hd"
+    case "leaderboard-panel": "panel-hd"
+    case "raid-primary-button-v2": "button-primary-hd"
+    case "raid-secondary-button-v2": "button-secondary-hd"
     default: name + "-hd"
     }
   }

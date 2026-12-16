@@ -75,6 +75,50 @@ private struct ButtonRect {
   let subtitle: String
 }
 
+private struct ScoreEntry: Codable, Equatable {
+  let score: Int
+  let sliced: Int
+  let combo: Int
+}
+
+private struct LeaderboardStore: Codable {
+  var modes: [String: [ScoreEntry]] = [:]
+
+  static func key(for mode: FruitNinjaMode) -> String {
+    switch mode {
+    case .classic: return "classic"
+    case .zen: return "zen"
+    case .arcade: return "arcade"
+    }
+  }
+
+  func bestScore(for mode: FruitNinjaMode) -> Int {
+    modes[Self.key(for: mode)]?.first?.score ?? 0
+  }
+
+  func entries(for mode: FruitNinjaMode) -> [ScoreEntry] {
+    modes[Self.key(for: mode)] ?? []
+  }
+
+  mutating func record(
+    mode: FruitNinjaMode,
+    score: Int,
+    sliced: Int,
+    combo: Int
+  ) -> Bool {
+    let key = Self.key(for: mode)
+    let prevBest = bestScore(for: mode)
+    var list = modes[key] ?? []
+    list.append(ScoreEntry(score: score, sliced: sliced, combo: combo))
+    list.sort {
+      if $0.score != $1.score { return $0.score > $1.score }
+      return $0.combo > $1.combo
+    }
+    modes[key] = Array(list.prefix(5))
+    return score > 0 && score > prevBest
+  }
+}
+
 private final class FruitNinjaLinuxApp {
   private var window: OpaquePointer?
   private var renderer: OpaquePointer?
@@ -118,6 +162,8 @@ private final class FruitNinjaLinuxApp {
 
   private var pointerDown = false
   private var lastPointer: Vector2?
+  private var mouseX: Int32 = 0
+  private var mouseY: Int32 = 0
   private var trails: [TrailSegment] = []
   private var halves: [SplitHalf] = []
   private var splatters: [SplatterDecal] = []
@@ -125,11 +171,49 @@ private final class FruitNinjaLinuxApp {
   private var hitStopRemaining = 0.0
   private var shakeRemaining = 0.0
   private var shakeIntensity = 0.0
+  private var leaderboard = LeaderboardStore()
+  private var lastRunIsNewBest = false
 
   private let resourcesPath: String
 
   init() {
     resourcesPath = Self.locateResourcesPath()
+    leaderboard = Self.loadLeaderboard()
+  }
+
+  private static func scoresFileURL() -> URL {
+    FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".local", isDirectory: true)
+      .appendingPathComponent("share", isDirectory: true)
+      .appendingPathComponent("pumkin-raid", isDirectory: true)
+      .appendingPathComponent("scores.json")
+  }
+
+  private static func loadLeaderboard() -> LeaderboardStore {
+    guard let data = try? Data(contentsOf: scoresFileURL()),
+      let decoded = try? JSONDecoder().decode(LeaderboardStore.self, from: data)
+    else {
+      return LeaderboardStore()
+    }
+    return decoded
+  }
+
+  private func recordCurrentScore() -> Bool {
+    let isNewBest = leaderboard.record(
+      mode: engine.mode,
+      score: engine.score,
+      sliced: engine.slicedCount,
+      combo: engine.bestCombo
+    )
+    let url = Self.scoresFileURL()
+    try? FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    if let encoded = try? JSONEncoder().encode(leaderboard) {
+      try? encoded.write(to: url, options: .atomic)
+    }
+    return isNewBest
   }
 
   private static func locateResourcesPath() -> String {
@@ -182,6 +266,7 @@ private final class FruitNinjaLinuxApp {
     }
     defer { SDL_DestroyWindow(window) }
 
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "2")
     renderer = SDL_CreateRenderer(
       window,
       -1,
@@ -249,11 +334,18 @@ private final class FruitNinjaLinuxApp {
       ?? loadTexture(imgDir + "/Adaptive/gameover-backdrop-tablet.png", renderer: renderer)
       ?? backgroundTex
     gameOverBannerTex =
-      loadTexture(imgDir + "/gameovertext1.png", renderer: renderer)
+      loadTexture(hdDir + "/gameover-banner-hd.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/gameovertext1.png", renderer: renderer)
       ?? loadTexture(imgDir + "/gameover.png", renderer: renderer)
-    panelTex = loadTexture(imgDir + "/leaderboard-panel.png", renderer: renderer)
-    primaryButtonTex = loadTexture(imgDir + "/raid-primary-button-v2.png", renderer: renderer)
-    secondaryButtonTex = loadTexture(imgDir + "/raid-secondary-button-v2.png", renderer: renderer)
+    panelTex =
+      loadTexture(hdDir + "/panel-hd.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/leaderboard-panel.png", renderer: renderer)
+    primaryButtonTex =
+      loadTexture(hdDir + "/button-primary-hd.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/raid-primary-button-v2.png", renderer: renderer)
+    secondaryButtonTex =
+      loadTexture(hdDir + "/button-secondary-hd.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/raid-secondary-button-v2.png", renderer: renderer)
     phantomTex =
       loadTexture(hdDir + "/phantom-hd.png", renderer: renderer)
       ?? loadTexture(imgDir + "/phantom.png", renderer: renderer)
@@ -402,6 +494,8 @@ private final class FruitNinjaLinuxApp {
           }
         }
       case SDL_MOUSEMOTION:
+        mouseX = event.motion.x
+        mouseY = event.motion.y
         let point = normalized(x: event.motion.x, y: event.motion.y)
         ghostTarget = point
         if screen == .playing, pointerDown {
@@ -447,12 +541,12 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func menuButtons() -> [ButtonRect] {
-    let btnW = min(290, max(200, (windowWidth - 120) / 3))
-    let btnH: Int32 = 104
+    let btnW = min(310, max(200, (windowWidth - 120) / 3))
+    let btnH: Int32 = 128
     let gap: Int32 = 24
     let totalW = btnW * 3 + gap * 2
     let startX = (windowWidth - totalW) / 2
-    let y = windowHeight / 2 + 60
+    let y = windowHeight / 2 + 52
     return [
       ButtonRect(
         mode: .classic,
@@ -476,10 +570,10 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func gameOverButtonRects() -> (play: SDL_Rect, modes: SDL_Rect) {
-    let btnW: Int32 = 210
+    let btnW: Int32 = 230
     let btnH: Int32 = 64
-    let gap: Int32 = 24
-    let y = windowHeight / 2 + 110
+    let gap: Int32 = 28
+    let y = windowHeight / 2 + 165
     let play = SDL_Rect(x: windowWidth / 2 - btnW - gap / 2, y: y, w: btnW, h: btnH)
     let modes = SDL_Rect(x: windowWidth / 2 + gap / 2, y: y, w: btnW, h: btnH)
     return (play, modes)
@@ -510,6 +604,22 @@ private final class FruitNinjaLinuxApp {
           spawnSplitHalves(at: pos, cutAngle: angle)
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
         }
+      case .bossHit(_, let remainingHP, let pos):
+        playSFX(sliceSFX)
+        hitStopRemaining = 0.025
+        triggerShake(intensity: 6.0, duration: 0.14)
+        callouts.append(
+          FloatingCallout(
+            text: "BOSS HIT! \(remainingHP) LEFT",
+            x: pos.x,
+            y: max(0.16, pos.y - 0.06),
+            r: 255,
+            g: 215,
+            b: 65,
+            life: 0.75,
+            large: true
+          )
+        )
       case .combo(let count, let bonus, let pos):
         playSFX(dingSFX)
         hitStopRemaining = 0.035
@@ -597,6 +707,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .gameOver:
+        lastRunIsNewBest = recordCurrentScore()
         playSFX(screamSFX)
         screen = .gameOver
       case .waveLaunched:
@@ -792,22 +903,33 @@ private final class FruitNinjaLinuxApp {
 
     for button in menuButtons() {
       var r = button.rect
+      let hovered = contains(r, x: mouseX, y: mouseY)
+      let accent: (UInt8, UInt8, UInt8)
+      switch button.mode {
+      case .classic: accent = (255, 175, 65)
+      case .zen: accent = (85, 225, 155)
+      case .arcade: accent = (85, 215, 255)
+      }
       if let panel = panelTex {
-        SDL_SetTextureAlphaMod(panel.pointer, 225)
+        SDL_SetTextureAlphaMod(panel.pointer, hovered ? 255 : 225)
         drawCover(panel, into: r, offsetX: 0, offsetY: 0, renderer: renderer)
         SDL_SetTextureAlphaMod(panel.pointer, 255)
       } else {
         SDL_SetRenderDrawColor(renderer, 36, 22, 54, 235)
         SDL_RenderFillRect(renderer, &r)
       }
-      SDL_SetRenderDrawColor(renderer, 255, 175, 65, 235)
+      if hovered {
+        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 36)
+        SDL_RenderFillRect(renderer, &r)
+      }
+      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 190)
       SDL_RenderDrawRect(renderer, &r)
       drawText(
         button.title,
         font: fontMedium,
         x: r.x + r.w / 2,
-        y: r.y + 22,
-        color: SDL_Color(r: 255, g: 238, b: 196, a: 255),
+        y: r.y + 16,
+        color: SDL_Color(r: 255, g: 242, b: 210, a: 255),
         centered: true,
         renderer: renderer
       )
@@ -815,8 +937,18 @@ private final class FruitNinjaLinuxApp {
         button.subtitle,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + 62,
-        color: SDL_Color(r: 190, g: 222, b: 255, a: 240),
+        y: r.y + 58,
+        color: SDL_Color(r: 198, g: 226, b: 255, a: 240),
+        centered: true,
+        renderer: renderer
+      )
+      let best = leaderboard.bestScore(for: button.mode)
+      drawText(
+        "BEST: \(best)",
+        font: fontSmall,
+        x: r.x + r.w / 2,
+        y: r.y + 92,
+        color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
         centered: true,
         renderer: renderer
       )
@@ -855,12 +987,54 @@ private final class FruitNinjaLinuxApp {
 
       switch item.kind {
       case .pumpkin:
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 65)
-        fillCircle(renderer: renderer, cx: cx, cy: cy + 6, radius: maxDim / 2 - 4)
+        let isBoss = item.maxHitPoints > 1
+        if isBoss {
+          let pulse = Int32(sin(animationClock * 8.0) * 6.0)
+          SDL_SetRenderDrawColor(renderer, 255, 185, 45, 95)
+          fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 10 + pulse)
+        } else {
+          SDL_SetRenderDrawColor(renderer, 0, 0, 0, 65)
+          fillCircle(renderer: renderer, cx: cx, cy: cy + 6, radius: maxDim / 2 - 4)
+        }
         if !pumpkinTextures.isEmpty {
           let tex = pumpkinTextures[item.variant % pumpkinTextures.count]
+          if isBoss {
+            SDL_SetTextureColorMod(tex.pointer, 255, 210, 145)
+          } else {
+            SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+          }
+          drawFit(
+            tex,
+            centerX: cx,
+            centerY: cy,
+            maxWidth: maxDim,
+            maxHeight: maxDim,
+            angleDeg: deg,
+            renderer: renderer
+          )
           SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
-          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
+        }
+        if isBoss {
+          let pipW: Int32 = 18
+          let pipH: Int32 = 6
+          let pipGap: Int32 = 5
+          let totalW = Int32(item.maxHitPoints) * pipW + Int32(item.maxHitPoints - 1) * pipGap
+          let startX = cx - totalW / 2
+          let barY = cy - maxDim / 2 - 14
+          for i in 0..<item.maxHitPoints {
+            var pip = SDL_Rect(
+              x: startX + Int32(i) * (pipW + pipGap),
+              y: barY,
+              w: pipW,
+              h: pipH
+            )
+            if i < item.hitPoints {
+              SDL_SetRenderDrawColor(renderer, 255, 210, 55, 245)
+            } else {
+              SDL_SetRenderDrawColor(renderer, 55, 35, 45, 190)
+            }
+            SDL_RenderFillRect(renderer, &pip)
+          }
         }
       case .bomb:
         let pulse = Int32(sin(animationClock * 10.0) * 5.0)
@@ -882,7 +1056,19 @@ private final class FruitNinjaLinuxApp {
         }
         SDL_SetRenderDrawColor(renderer, glow.0, glow.1, glow.2, 80)
         fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 6)
-        if !sweetTextures.isEmpty {
+        if let orb = powerOrbTex {
+          SDL_SetTextureColorMod(orb.pointer, glow.0, glow.1, glow.2)
+          drawFit(
+            orb,
+            centerX: cx,
+            centerY: cy,
+            maxWidth: maxDim,
+            maxHeight: maxDim,
+            angleDeg: deg,
+            renderer: renderer
+          )
+          SDL_SetTextureColorMod(orb.pointer, 255, 255, 255)
+        } else if !sweetTextures.isEmpty {
           let tex = sweetTextures[item.variant % sweetTextures.count]
           SDL_SetTextureColorMod(tex.pointer, glow.0, glow.1, glow.2)
           drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
@@ -1039,79 +1225,175 @@ private final class FruitNinjaLinuxApp {
       drawCover(bg, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
     }
     var shade = full
-    SDL_SetRenderDrawColor(renderer, 12, 6, 18, 150)
+    SDL_SetRenderDrawColor(renderer, 10, 6, 18, 165)
     SDL_RenderFillRect(renderer, &shade)
 
+    let bannerY = windowHeight / 2 - 208
     if let over = gameOverBannerTex {
       drawFit(
         over,
         centerX: windowWidth / 2,
-        centerY: windowHeight / 2 - 148,
-        maxWidth: 420,
-        maxHeight: 130,
+        centerY: bannerY,
+        maxWidth: min(520, windowWidth - 60),
+        maxHeight: 112,
         angleDeg: 0,
         renderer: renderer
       )
-    } else {
+    }
+    let headerText: String
+    switch engine.endReason {
+    case .bomb: headerText = "BOMB DETONATED!"
+    case .timeUp: headerText = "TIME UP!"
+    case .threeDrops, nil: headerText = "GAME OVER"
+    }
+    drawText(
+      headerText,
+      font: fontLarge,
+      x: windowWidth / 2,
+      y: bannerY - 26,
+      color: SDL_Color(r: 255, g: 222, b: 145, a: 255),
+      centered: true,
+      renderer: renderer
+    )
+    if lastRunIsNewBest {
       drawText(
-        "GAME OVER",
-        font: fontLarge,
+        "NEW BEST SCORE!",
+        font: fontSmall,
         x: windowWidth / 2,
-        y: windowHeight / 2 - 180,
-        color: SDL_Color(r: 255, g: 95, b: 95, a: 255),
+        y: bannerY + 46,
+        color: SDL_Color(r: 255, g: 225, b: 65, a: 255),
         centered: true,
         renderer: renderer
       )
     }
 
-    // Styled stats card using leaderboard-panel.png.
-    let cardW = min(540, windowWidth - 80)
-    let cardH: Int32 = 136
-    var card = SDL_Rect(
-      x: (windowWidth - cardW) / 2,
-      y: windowHeight / 2 - 60,
-      w: cardW,
-      h: cardH
-    )
-    if let panel = panelTex {
-      SDL_SetTextureAlphaMod(panel.pointer, 235)
-      drawCover(panel, into: card, offsetX: 0, offsetY: 0, renderer: renderer)
-      SDL_SetTextureAlphaMod(panel.pointer, 255)
-    } else {
-      SDL_SetRenderDrawColor(renderer, 28, 18, 42, 235)
-      SDL_RenderFillRect(renderer, &card)
-    }
-    SDL_SetRenderDrawColor(renderer, 255, 175, 75, 220)
-    SDL_RenderDrawRect(renderer, &card)
+    // Two-column Fruit Ninja Game Over layout: Run Summary + Top-5 Mode Leaderboard.
+    let totalPanelW = min(840, windowWidth - 64)
+    let panelGap: Int32 = 24
+    let colW = (totalPanelW - panelGap) / 2
+    let colH: Int32 = 248
+    let panelTop = windowHeight / 2 - 118
+    let leftX = (windowWidth - totalPanelW) / 2
+    let rightX = leftX + colW + panelGap
+    let leftRect = SDL_Rect(x: leftX, y: panelTop, w: colW, h: colH)
+    let rightRect = SDL_Rect(x: rightX, y: panelTop, w: colW, h: colH)
 
+    for var rect in [leftRect, rightRect] {
+      if let panel = panelTex {
+        SDL_SetTextureAlphaMod(panel.pointer, 240)
+        drawCover(panel, into: rect, offsetX: 0, offsetY: 0, renderer: renderer)
+        SDL_SetTextureAlphaMod(panel.pointer, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 22, 16, 36, 235)
+        SDL_RenderFillRect(renderer, &rect)
+      }
+    }
+
+    let modeLabel = LeaderboardStore.key(for: engine.mode).uppercased()
+    drawText(
+      "RUN SUMMARY • \(modeLabel)",
+      font: fontSmall,
+      x: leftRect.x + leftRect.w / 2,
+      y: leftRect.y + 20,
+      color: SDL_Color(r: 255, g: 196, b: 105, a: 255),
+      centered: true,
+      renderer: renderer
+    )
+    drawText(
+      "\(engine.score)",
+      font: fontLarge,
+      x: leftRect.x + leftRect.w / 2,
+      y: leftRect.y + 56,
+      color: SDL_Color(r: 255, g: 235, b: 145, a: 255),
+      centered: true,
+      renderer: renderer
+    )
+    drawText(
+      "FINAL SCORE",
+      font: fontSmall,
+      x: leftRect.x + leftRect.w / 2,
+      y: leftRect.y + 114,
+      color: SDL_Color(r: 190, g: 215, b: 245, a: 220),
+      centered: true,
+      renderer: renderer
+    )
+    drawText(
+      "Sliced: \(engine.slicedCount)   •   Best Combo: \(engine.bestCombo)X",
+      font: fontSmall,
+      x: leftRect.x + leftRect.w / 2,
+      y: leftRect.y + 160,
+      color: SDL_Color(r: 235, g: 245, b: 255, a: 255),
+      centered: true,
+      renderer: renderer
+    )
     let reasonText: String
     switch engine.endReason {
     case .threeDrops: reasonText = "Dropped 3 Pumpkins"
     case .bomb: reasonText = "Hit a Cursed Bomb!"
-    case .timeUp: reasonText = "Time Up!"
+    case .timeUp: reasonText = "Timer Finished"
     case nil: reasonText = ""
     }
     drawText(
       reasonText,
-      font: fontMedium,
-      x: windowWidth / 2,
-      y: card.y + 22,
-      color: SDL_Color(r: 255, g: 208, b: 150, a: 255),
-      centered: true,
-      renderer: renderer
-    )
-    drawText(
-      "Score: \(engine.score)   •   Sliced: \(engine.slicedCount)   •   Best Combo: \(engine.bestCombo)",
       font: fontSmall,
-      x: windowWidth / 2,
-      y: card.y + 78,
-      color: SDL_Color(r: 238, g: 245, b: 255, a: 255),
+      x: leftRect.x + leftRect.w / 2,
+      y: leftRect.y + 200,
+      color: SDL_Color(r: 255, g: 165, b: 145, a: 235),
       centered: true,
       renderer: renderer
     )
 
+    drawText(
+      "TOP 5 • \(modeLabel)",
+      font: fontSmall,
+      x: rightRect.x + rightRect.w / 2,
+      y: rightRect.y + 20,
+      color: SDL_Color(r: 255, g: 196, b: 105, a: 255),
+      centered: true,
+      renderer: renderer
+    )
+    let entries = leaderboard.entries(for: engine.mode)
+    var highlightedCurrent = false
+    for idx in 0..<5 {
+      let rowY = rightRect.y + 56 + Int32(idx) * 34
+      if idx < entries.count {
+        let entry = entries[idx]
+        let isCurrent =
+          !highlightedCurrent
+          && entry.score == engine.score
+          && entry.sliced == engine.slicedCount
+          && entry.combo == engine.bestCombo
+        if isCurrent { highlightedCurrent = true }
+        let rowColor =
+          isCurrent
+          ? SDL_Color(r: 255, g: 225, b: 75, a: 255)
+          : SDL_Color(r: 228, g: 238, b: 255, a: 235)
+        drawText(
+          "#\(idx + 1)   \(entry.score) pts   •   \(entry.combo)X",
+          font: fontSmall,
+          x: rightRect.x + rightRect.w / 2,
+          y: rowY,
+          color: rowColor,
+          centered: true,
+          renderer: renderer
+        )
+      } else {
+        drawText(
+          "#\(idx + 1)   —",
+          font: fontSmall,
+          x: rightRect.x + rightRect.w / 2,
+          y: rowY,
+          color: SDL_Color(r: 130, g: 140, b: 165, a: 180),
+          centered: true,
+          renderer: renderer
+        )
+      }
+    }
+
     let rects = gameOverButtonRects()
+    let playHover = contains(rects.play, x: mouseX, y: mouseY)
     if let primary = primaryButtonTex {
+      SDL_SetTextureColorMod(primary.pointer, playHover ? 255 : 235, playHover ? 255 : 235, playHover ? 255 : 235)
       drawFit(
         primary,
         centerX: rects.play.x + rects.play.w / 2,
@@ -1121,6 +1403,7 @@ private final class FruitNinjaLinuxApp {
         angleDeg: 0,
         renderer: renderer
       )
+      SDL_SetTextureColorMod(primary.pointer, 255, 255, 255)
     } else {
       var p = rects.play
       SDL_SetRenderDrawColor(renderer, 220, 110, 28, 240)
@@ -1136,7 +1419,9 @@ private final class FruitNinjaLinuxApp {
       renderer: renderer
     )
 
+    let modesHover = contains(rects.modes, x: mouseX, y: mouseY)
     if let secondary = secondaryButtonTex {
+      SDL_SetTextureColorMod(secondary.pointer, modesHover ? 255 : 230, modesHover ? 255 : 230, modesHover ? 255 : 230)
       drawFit(
         secondary,
         centerX: rects.modes.x + rects.modes.w / 2,
@@ -1146,13 +1431,14 @@ private final class FruitNinjaLinuxApp {
         angleDeg: 0,
         renderer: renderer
       )
+      SDL_SetTextureColorMod(secondary.pointer, 255, 255, 255)
     } else {
       var m = rects.modes
       SDL_SetRenderDrawColor(renderer, 52, 38, 72, 240)
       SDL_RenderFillRect(renderer, &m)
     }
     drawText(
-      "MODES",
+      "MAIN MENU",
       font: fontSmall,
       x: rects.modes.x + rects.modes.w / 2,
       y: rects.modes.y + 21,
