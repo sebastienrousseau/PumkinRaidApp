@@ -9,7 +9,7 @@ let package = Package(
     .executable(name: "pumkin-raid", targets: ["PumkinRaidLinux"])
   ],
   dependencies: [
-    .package(url: "https://github.com/sebastienrousseau/GameEngineLib.git", from: "0.0.14"),
+    .package(url: "https://github.com/sebastienrousseau/GameEngineLib.git", from: "0.0.15"),
     .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", from: "0.0.4"),
   ],
   targets: [
