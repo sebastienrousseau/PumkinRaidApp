@@ -20,11 +20,27 @@ extension Bundle {
 enum AssetLoader {
   static func imageURL(_ name: String) -> URL? {
     let bundle = Bundle.pumkinRaidResources
-    return bundle.url(forResource: name, withExtension: "png", subdirectory: "Images")
+    let hdName = hdAlias(for: name)
+    return bundle.url(forResource: hdName, withExtension: "png", subdirectory: "Images/HD")
+      ?? bundle.url(forResource: hdName, withExtension: "jpg", subdirectory: "Images/HD")
+      ?? bundle.url(forResource: name, withExtension: "png", subdirectory: "Images")
       ?? bundle.url(forResource: name, withExtension: "png", subdirectory: "Images/Adaptive")
       ?? bundle.url(forResource: name, withExtension: "jpg", subdirectory: "Images/Adaptive")
       ?? bundle.url(forResource: name, withExtension: "png")
       ?? bundle.url(forResource: name, withExtension: "jpg")
+  }
+
+  private static func hdAlias(for name: String) -> String {
+    switch name {
+    case "phantom": "phantom-hd"
+    case "pumpkin1": "pumpkin-hd"
+    case "pumpkin_piece1": "pumpkin-half-left-hd"
+    case "pumpkin_piece2": "pumpkin-half-right-hd"
+    case "background-wide": "background-wide-hd"
+    case "splash-backdrop-tablet", "splashscreen-tablet": "splash-wide-hd"
+    case "gameover-backdrop-tablet", "gameover-tablet": "gameover-wide-hd"
+    default: name + "-hd"
+    }
   }
 
   #if os(iOS) || os(tvOS)
