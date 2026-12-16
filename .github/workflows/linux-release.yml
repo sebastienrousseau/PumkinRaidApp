@@ -19,16 +19,24 @@ jobs:
   build-linux:
     name: Build native Linux binary (Swift + SDL2)
     runs-on: ubuntu-24.04
-    container: swift:6.2-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Install Swift 6.2
+        run: |
+          curl -fsSL -O "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
+          tar zxf "swiftly-$(uname -m).tar.gz"
+          ./swiftly init --assume-yes --no-modify-profile --skip-install
+          "$HOME/.local/share/swiftly/bin/swiftly" install 6.2
+          rm -f swiftly swiftly-*.tar.gz
+          echo "$HOME/.local/share/swiftly/bin" >> "$GITHUB_PATH"
+
       - name: Install SDL2 development headers
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
             libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev pkg-config binutils
 
       - name: Build release binary
@@ -55,11 +63,11 @@ jobs:
       matrix:
         include:
           - target: deb
-            image: ubuntu:24.04
+            image: public.ecr.aws/docker/library/ubuntu:24.04
           - target: rpm
-            image: fedora:41
+            image: quay.io/fedora/fedora:41
           - target: arch
-            image: archlinux:base-devel
+            image: ghcr.io/archlinux/archlinux:base-devel
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
