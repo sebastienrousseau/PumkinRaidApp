@@ -4,7 +4,7 @@ Release:        1%{?dist}
 Summary:        Fast-paced deterministic arcade slicing game powered by Swift and SDL2
 License:        Apache-2.0 OR MIT
 URL:            https://github.com/sebastienrousseau/PumkinRaidApp
-Requires:       SDL2
+Requires:       SDL2, SDL2_image, SDL2_ttf, SDL2_mixer
 
 %description
 Native Linux build of PumkinRaid sharing the deterministic GameEngineLib
@@ -15,8 +15,13 @@ rm -rf %{buildroot}
 install -Dm755 %{_binary_path} %{buildroot}%{_bindir}/pumkin-raid
 install -Dm644 %{_desktop_path} %{buildroot}%{_datadir}/applications/pumkin-raid.desktop
 install -Dm644 %{_icon_path} %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/pumkin-raid.png
+install -d %{buildroot}%{_datadir}/pumkin-raid/Resources
+cp -a %{_resources_path}/Images %{buildroot}%{_datadir}/pumkin-raid/Resources/
+cp -a %{_resources_path}/Audio %{buildroot}%{_datadir}/pumkin-raid/Resources/
+cp -a %{_resources_path}/Fonts %{buildroot}%{_datadir}/pumkin-raid/Resources/
 
 %files
 %{_bindir}/pumkin-raid
 %{_datadir}/applications/pumkin-raid.desktop
 %{_datadir}/icons/hicolor/256x256/apps/pumkin-raid.png
+%{_datadir}/pumkin-raid/Resources

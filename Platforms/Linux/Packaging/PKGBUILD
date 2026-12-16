@@ -6,10 +6,14 @@ pkgdesc="Fast-paced deterministic arcade slicing game powered by Swift and SDL2"
 arch=('x86_64' 'aarch64')
 url="https://github.com/sebastienrousseau/PumkinRaidApp"
 license=('Apache-2.0' 'MIT')
-depends=('sdl2')
+depends=('sdl2' 'sdl2_image' 'sdl2_ttf' 'sdl2_mixer')
 
 package() {
   install -Dm755 "${BINARY_PATH}" "${pkgdir}/usr/bin/pumkin-raid"
   install -Dm644 "${DESKTOP_PATH}" "${pkgdir}/usr/share/applications/pumkin-raid.desktop"
   install -Dm644 "${ICON_PATH}" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/pumkin-raid.png"
+  install -d "${pkgdir}/usr/share/pumkin-raid/Resources"
+  cp -a "${RESOURCES_PATH}/Images" "${pkgdir}/usr/share/pumkin-raid/Resources/"
+  cp -a "${RESOURCES_PATH}/Audio" "${pkgdir}/usr/share/pumkin-raid/Resources/"
+  cp -a "${RESOURCES_PATH}/Fonts" "${pkgdir}/usr/share/pumkin-raid/Resources/"
 }
