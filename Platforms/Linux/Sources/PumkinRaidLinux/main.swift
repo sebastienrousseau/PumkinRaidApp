@@ -135,6 +135,7 @@ private final class FruitNinjaLinuxApp {
   private var primaryButtonTex: ManagedTexture?
   private var secondaryButtonTex: ManagedTexture?
   private var phantomTex: ManagedTexture?
+  private var ectoplasmBladeTex: ManagedTexture?
   private var bombTex: ManagedTexture?
   private var powerOrbTex: ManagedTexture?
   private var pumpkinTextures: [ManagedTexture] = []
@@ -166,6 +167,8 @@ private final class FruitNinjaLinuxApp {
   private var ghostPos = Vector2(x: 0.5, y: 0.72)
   private var ghostTarget = Vector2(x: 0.5, y: 0.72)
   private var ghostTilt = 0.0
+  private var ectoplasmSlashAngle = -0.35
+  private var ectoplasmSlashGlow = 0.0
   private var animationClock = 0.0
 
   private var pointerDown = false
@@ -311,6 +314,9 @@ private final class FruitNinjaLinuxApp {
       if whooshCooldown > 0 {
         whooshCooldown = max(0, whooshCooldown - dt)
       }
+      if ectoplasmSlashGlow > 0 {
+        ectoplasmSlashGlow = max(0, ectoplasmSlashGlow - dt * 2.5)
+      }
       if screen == .playing {
         if !isPaused {
           if hitStopRemaining > 0 {
@@ -377,6 +383,7 @@ private final class FruitNinjaLinuxApp {
     phantomTex =
       loadTexture(hdDir + "/phantom-hd.png", renderer: renderer)
       ?? loadTexture(imgDir + "/phantom.png", renderer: renderer)
+    ectoplasmBladeTex = loadTexture(hdDir + "/ectoplasm-blade-hd.png", renderer: renderer)
     bombTex = loadTexture(hdDir + "/bomb-hd.png", renderer: renderer)
     powerOrbTex = loadTexture(hdDir + "/power-orb-hd.png", renderer: renderer)
 
@@ -389,14 +396,15 @@ private final class FruitNinjaLinuxApp {
         }
       }
     }
-    if let hdOrb = powerOrbTex {
-      sweetTextures.append(hdOrb)
-    } else {
-      for i in 1...3 {
-        if let tex = loadTexture(imgDir + "/sweet\(i).png", renderer: renderer) {
-          sweetTextures.append(tex)
-        }
+    for i in 1...3 {
+      if let tex = loadTexture(hdDir + "/sweet\(i)-hd.png", renderer: renderer)
+        ?? loadTexture(imgDir + "/sweet\(i).png", renderer: renderer)
+      {
+        sweetTextures.append(tex)
       }
+    }
+    if sweetTextures.isEmpty, let hdOrb = powerOrbTex {
+      sweetTextures.append(hdOrb)
     }
     if let leftHalf = loadTexture(hdDir + "/pumpkin-half-left-hd.png", renderer: renderer),
       let rightHalf = loadTexture(hdDir + "/pumpkin-half-right-hd.png", renderer: renderer)
@@ -480,7 +488,8 @@ private final class FruitNinjaLinuxApp {
   private func freeTexturesAndFonts() {
     let singles: [ManagedTexture?] = [
       backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex,
-      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, bombTex, powerOrbTex,
+      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, ectoplasmBladeTex,
+      bombTex, powerOrbTex,
     ]
     var seen = Set<OpaquePointer>()
     for case let tex? in singles where seen.insert(tex.pointer).inserted {
@@ -529,6 +538,8 @@ private final class FruitNinjaLinuxApp {
   private func startRun(mode: FruitNinjaMode) {
     selectedMode = mode
     isPaused = false
+    pointerDown = false
+    lastPointer = nil
     gameOverClock = 0
     if audioReady && !isMuted {
       Mix_VolumeMusic(72)
@@ -576,6 +587,10 @@ private final class FruitNinjaLinuxApp {
           let x = event.button.x
           let y = event.button.y
           if screen == .menu {
+            let point = normalized(x: x, y: y)
+            pointerDown = true
+            lastPointer = point
+            ghostTarget = point
             handleMenuClick(x: x, y: y)
           } else if screen == .gameOver {
             handleGameOverClick(x: x, y: y)
@@ -595,9 +610,32 @@ private final class FruitNinjaLinuxApp {
         if !isPaused {
           ghostTarget = point
         }
-        if screen == .playing, !isPaused, pointerDown {
+        if screen == .menu, pointerDown {
           if let previous = lastPointer {
-            let dist = hypot(point.x - previous.x, point.y - previous.y)
+            let dx = point.x - previous.x
+            let dy = point.y - previous.y
+            let dist = hypot(dx, dy)
+            if dist > 0.008 {
+              ectoplasmSlashAngle = atan2(dy, dx)
+              ectoplasmSlashGlow = 1.0
+              trails.append(TrailSegment(from: previous, to: point, life: 0.20))
+              checkMenuSlice(from: previous, to: point)
+            }
+            if dist > 0.048 && whooshCooldown <= 0 {
+              playSFX(whooshSFX, at: point)
+              whooshCooldown = 0.16
+            }
+          }
+          lastPointer = point
+        } else if screen == .playing, !isPaused, pointerDown {
+          if let previous = lastPointer {
+            let dx = point.x - previous.x
+            let dy = point.y - previous.y
+            let dist = hypot(dx, dy)
+            if dist > 0.006 {
+              ectoplasmSlashAngle = atan2(dy, dx)
+              ectoplasmSlashGlow = 1.0
+            }
             if dist > 0.048 && whooshCooldown <= 0 {
               playSFX(whooshSFX, at: point)
               whooshCooldown = 0.16
@@ -686,32 +724,55 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func menuButtons() -> [ButtonRect] {
-    let btnW = min(sc(310), max(sc(200), (windowWidth - sc(120)) / 3))
-    let btnH = sc(128)
-    let gap = sc(24)
-    let totalW = btnW * 3 + gap * 2
+    let ringDiameter = min(sc(220), max(sc(150), (windowWidth - sc(120)) / 3))
+    let gap = sc(34)
+    let totalW = ringDiameter * 3 + gap * 2
     let startX = (windowWidth - totalW) / 2
-    let y = windowHeight / 2 + sc(52)
+    let y = max(windowHeight / 2 + sc(56), windowHeight - ringDiameter - sc(84))
     return [
       ButtonRect(
         mode: .classic,
-        rect: SDL_Rect(x: startX, y: y, w: btnW, h: btnH),
+        rect: SDL_Rect(x: startX, y: y, w: ringDiameter, h: ringDiameter),
         title: "CLASSIC",
         subtitle: "3 Lives • Bombs Kill"
       ),
       ButtonRect(
         mode: .zen,
-        rect: SDL_Rect(x: startX + btnW + gap, y: y, w: btnW, h: btnH),
+        rect: SDL_Rect(x: startX + ringDiameter + gap, y: y, w: ringDiameter, h: ringDiameter),
         title: "ZEN",
-        subtitle: "90s • No Bombs"
+        subtitle: "90s • Pure Flow"
       ),
       ButtonRect(
         mode: .arcade,
-        rect: SDL_Rect(x: startX + (btnW + gap) * 2, y: y, w: btnW, h: btnH),
+        rect: SDL_Rect(x: startX + (ringDiameter + gap) * 2, y: y, w: ringDiameter, h: ringDiameter),
         title: "ARCADE",
         subtitle: "60s • Powers!"
       ),
     ]
+  }
+
+  private func checkMenuSlice(from: Vector2, to: Vector2) {
+    let w = Double(windowWidth)
+    let h = Double(windowHeight)
+    let p1 = (x: from.x * w, y: from.y * h)
+    let p2 = (x: to.x * w, y: to.y * h)
+    for button in menuButtons() {
+      let cx = Double(button.rect.x + button.rect.w / 2)
+      let cy = Double(button.rect.y + button.rect.h / 2)
+      let r = Double(button.rect.w) * 0.44
+      let vx = p2.x - p1.x
+      let vy = p2.y - p1.y
+      let lenSq = vx * vx + vy * vy
+      guard lenSq > 1 else { continue }
+      let t = min(1, max(0, ((cx - p1.x) * vx + (cy - p1.y) * vy) / lenSq))
+      let dx = cx - (p1.x + vx * t)
+      let dy = cy - (p1.y + vy * t)
+      if dx * dx + dy * dy <= r * r {
+        playSFX(sliceSFX, at: Vector2(x: cx / w, y: cy / h))
+        startRun(mode: button.mode)
+        return
+      }
+    }
   }
 
   private func gameOverLayout() -> (
@@ -1054,6 +1115,28 @@ private final class FruitNinjaLinuxApp {
     SDL_RenderPresent(renderer)
   }
 
+  private func drawCircleOutline(
+    renderer: OpaquePointer,
+    cx: Int32,
+    cy: Int32,
+    radius: Int32,
+    thickness: Int32
+  ) {
+    let inner = max(1, radius - thickness)
+    let r2Out = radius * radius
+    let r2In = inner * inner
+    for dy in (-radius)...radius {
+      let dxOut = Int32(Double(r2Out - dy * dy).squareRoot())
+      if abs(dy) >= inner {
+        SDL_RenderDrawLine(renderer, cx - dxOut, cy + dy, cx + dxOut, cy + dy)
+      } else {
+        let dxIn = Int32(Double(r2In - dy * dy).squareRoot())
+        SDL_RenderDrawLine(renderer, cx - dxOut, cy + dy, cx - dxIn, cy + dy)
+        SDL_RenderDrawLine(renderer, cx + dxIn, cy + dy, cx + dxOut, cy + dy)
+      }
+    }
+  }
+
   private func renderMenu(renderer: OpaquePointer) {
     let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
     if let splash = splashTex {
@@ -1066,80 +1149,176 @@ private final class FruitNinjaLinuxApp {
     }
 
     var shade = full
-    SDL_SetRenderDrawColor(renderer, 10, 6, 20, 120)
+    SDL_SetRenderDrawColor(renderer, 10, 6, 20, 145)
     SDL_RenderFillRect(renderer, &shade)
 
-    // Floating ghost hero above title cards.
+    // Floating Ghost hero holding the Emerald Ectoplasm Blade in hand above title.
+    let buttons = menuButtons()
+    let heroY = max(sc(76), (buttons.first?.rect.y ?? windowHeight / 2) - sc(258))
+    let heroBob = Int32(sin(animationClock * 2.6) * 8.0)
+    let heroTilt = sin(animationClock * 1.4) * 5.0
+    let heroSize = sc(124)
     if let phantom = phantomTex {
-      let bob = Int32(sin(animationClock * 2.6) * 10.0)
       drawFit(
         phantom,
         centerX: windowWidth / 2,
-        centerY: windowHeight / 2 - sc(175) + bob,
-        maxWidth: sc(138),
-        maxHeight: sc(138),
-        angleDeg: sin(animationClock * 1.4) * 5.0,
+        centerY: heroY + heroBob,
+        maxWidth: heroSize,
+        maxHeight: heroSize,
+        angleDeg: heroTilt,
         renderer: renderer
       )
     }
+    drawSwordInGhostHand(
+      gx: windowWidth / 2,
+      gy: heroY + heroBob,
+      gSize: heroSize,
+      ghostTiltDeg: heroTilt,
+      swingDeg: sin(animationClock * 2.2) * 8.0,
+      alpha: 255,
+      renderer: renderer
+    )
 
     drawText(
       "PUMKIN RAID",
       font: fontLarge,
       x: windowWidth / 2,
-      y: windowHeight / 2 - sc(86),
+      y: heroY + sc(66),
       color: SDL_Color(r: 255, g: 170, b: 45, a: 255),
       centered: true,
       renderer: renderer
     )
     drawText(
-      "Slice with your ghost blade. Dodge cursed bombs. Chase 3X combos.",
+      "Condense your Ghost's ectoplasm to shatter haunted pumpkins on All Hallows' Eve!",
       font: fontSmall,
       x: windowWidth / 2,
-      y: windowHeight / 2 - sc(16),
-      color: SDL_Color(r: 235, g: 242, b: 255, a: 235),
+      y: heroY + sc(124),
+      color: SDL_Color(r: 235, g: 242, b: 255, a: 240),
       centered: true,
       renderer: renderer
     )
 
-    for button in menuButtons() {
-      var r = button.rect
+    // 4-tile Halloween narrative & mechanics legend strip.
+    let stripW = min(windowWidth - sc(48), sc(980))
+    let tileGap = sc(12)
+    let tileW = (stripW - tileGap * 3) / 4
+    let tileH = sc(76)
+    let stripX = (windowWidth - stripW) / 2
+    let stripY = heroY + sc(162)
+    let legendItems: [(ManagedTexture?, String, String, (UInt8, UInt8, UInt8))] = [
+      (ectoplasmBladeTex, "ECTOPLASM SLASH", "Drag to cleave", (85, 225, 255)),
+      (pumpkinTextures.first, "DODGE PUMPKINS", "Hits cost lives", (255, 165, 45)),
+      (bombTex, "CURSED BOMBS", "Avoid explosions", (235, 75, 115)),
+      (powerOrbTex ?? sweetTextures.last ?? sweetTextures.first, "REAP SWEETS", "Freeze & Frenzy", (95, 240, 145)),
+    ]
+    for (idx, item) in legendItems.enumerated() {
+      var box = SDL_Rect(
+        x: stripX + Int32(idx) * (tileW + tileGap),
+        y: stripY,
+        w: tileW,
+        h: tileH
+      )
+      SDL_SetRenderDrawColor(renderer, 18, 12, 30, 215)
+      SDL_RenderFillRect(renderer, &box)
+      SDL_SetRenderDrawColor(renderer, item.3.0, item.3.1, item.3.2, 165)
+      SDL_RenderDrawRect(renderer, &box)
+      if let icon = item.0 {
+        drawFit(
+          icon,
+          centerX: box.x + sc(28),
+          centerY: box.y + tileH / 2,
+          maxWidth: sc(42),
+          maxHeight: sc(42),
+          angleDeg: 0,
+          renderer: renderer
+        )
+      }
+      drawText(
+        item.1,
+        font: fontSmall,
+        x: box.x + sc(56),
+        y: box.y + sc(14),
+        color: SDL_Color(r: item.3.0, g: item.3.1, b: item.3.2, a: 255),
+        centered: false,
+        renderer: renderer
+      )
+      drawText(
+        item.2,
+        font: fontSmall,
+        x: box.x + sc(56),
+        y: box.y + sc(42),
+        color: SDL_Color(r: 220, g: 230, b: 245, a: 230),
+        centered: false,
+        renderer: renderer
+      )
+    }
+
+    // Fruit Ninja-style sliceable rotating Halloween Dojo Mode Rings.
+    for (idx, button) in buttons.enumerated() {
+      let r = button.rect
+      let cx = r.x + r.w / 2
+      let cy = r.y + r.h / 2
+      let radius = r.w / 2 - sc(6)
       let hovered = contains(r, x: mouseX, y: mouseY)
       let accent: (UInt8, UInt8, UInt8)
+      let centerTex: ManagedTexture?
       switch button.mode {
-      case .classic: accent = (255, 175, 65)
-      case .zen: accent = (85, 225, 155)
-      case .arcade: accent = (85, 215, 255)
+      case .classic:
+        accent = (255, 175, 65)
+        centerTex = pumpkinTextures.first
+      case .zen:
+        accent = (85, 225, 155)
+        centerTex = sweetTextures.first ?? powerOrbTex
+      case .arcade:
+        accent = (85, 215, 255)
+        centerTex = powerOrbTex ?? bombTex
       }
-      if let panel = panelTex {
-        SDL_SetTextureAlphaMod(panel.pointer, hovered ? 255 : 225)
-        drawCover(panel, into: r, offsetX: 0, offsetY: 0, renderer: renderer)
-        SDL_SetTextureAlphaMod(panel.pointer, 255)
-      } else {
-        SDL_SetRenderDrawColor(renderer, 36, 22, 54, 235)
-        SDL_RenderFillRect(renderer, &r)
+
+      SDL_SetRenderDrawColor(renderer, 16, 11, 28, hovered ? 235 : 200)
+      fillCircle(renderer: renderer, cx: cx, cy: cy, radius: radius)
+      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 210)
+      drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius, thickness: sc(5))
+      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 95)
+      drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius - sc(12), thickness: 2)
+
+      // Orbiting rune pips around ring.
+      let orbitR = Double(radius + sc(5))
+      let dir = idx.isMultiple(of: 2) ? 1.0 : -1.0
+      for p in 0..<8 {
+        let ang = animationClock * 0.9 * dir + Double(p) * (.pi / 4.0)
+        let px = cx + Int32(cos(ang) * orbitR)
+        let py = cy + Int32(sin(ang) * orbitR)
+        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 225)
+        fillCircle(renderer: renderer, cx: px, cy: py, radius: sc(3))
       }
-      if hovered {
-        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 36)
-        SDL_RenderFillRect(renderer, &r)
+
+      if let icon = centerTex {
+        let bob = Int32(sin(animationClock * 3.0 + Double(idx)) * 4.0)
+        drawFit(
+          icon,
+          centerX: cx,
+          centerY: cy - sc(18) + bob,
+          maxWidth: sc(74),
+          maxHeight: sc(74),
+          angleDeg: sin(animationClock * 1.5 + Double(idx)) * 12.0,
+          renderer: renderer
+        )
       }
-      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 190)
-      SDL_RenderDrawRect(renderer, &r)
       drawText(
         button.title,
         font: fontMedium,
-        x: r.x + r.w / 2,
-        y: r.y + sc(16),
-        color: SDL_Color(r: 255, g: 242, b: 210, a: 255),
+        x: cx,
+        y: cy + sc(26),
+        color: SDL_Color(r: 255, g: 244, b: 215, a: 255),
         centered: true,
         renderer: renderer
       )
       drawText(
         button.subtitle,
         font: fontSmall,
-        x: r.x + r.w / 2,
-        y: r.y + sc(58),
-        color: SDL_Color(r: 198, g: 226, b: 255, a: 240),
+        x: cx,
+        y: cy + sc(58),
+        color: SDL_Color(r: 198, g: 226, b: 255, a: 235),
         centered: true,
         renderer: renderer
       )
@@ -1147,12 +1326,42 @@ private final class FruitNinjaLinuxApp {
       drawText(
         "BEST: \(best)",
         font: fontSmall,
-        x: r.x + r.w / 2,
-        y: r.y + sc(92),
+        x: cx,
+        y: r.y + r.h + sc(10),
         color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
         centered: true,
         renderer: renderer
       )
+    }
+
+    drawText(
+      "SLICE THROUGH A RING (OR CLICK) TO START!",
+      font: fontSmall,
+      x: windowWidth / 2,
+      y: (buttons.first?.rect.y ?? windowHeight / 2) - sc(32),
+      color: SDL_Color(r: 120, g: 238, b: 255, a: 235),
+      centered: true,
+      renderer: renderer
+    )
+
+    // Live ectoplasm trail on menu so slicing rings feels instant!
+    let w = Double(windowWidth)
+    let h = Double(windowHeight)
+    for seg in trails {
+      let ratio = seg.life / 0.20
+      let outerAlpha = UInt8(min(220, max(0, Int(ratio * 200))))
+      let coreAlpha = UInt8(min(255, max(0, Int(ratio * 255))))
+      let x1 = Int32(seg.from.x * w)
+      let y1 = Int32(seg.from.y * h)
+      let x2 = Int32(seg.to.x * w)
+      let y2 = Int32(seg.to.y * h)
+      SDL_SetRenderDrawColor(renderer, 55, 245, 165, outerAlpha)
+      for ox in Int32(-2)...Int32(2) {
+        SDL_RenderDrawLine(renderer, x1 + ox, y1, x2 + ox, y2)
+        SDL_RenderDrawLine(renderer, x1, y1 + ox, x2, y2 + ox)
+      }
+      SDL_SetRenderDrawColor(renderer, 255, 255, 255, coreAlpha)
+      SDL_RenderDrawLine(renderer, x1, y1, x2, y2)
     }
   }
 
@@ -1212,11 +1421,8 @@ private final class FruitNinjaLinuxApp {
         let isBoss = item.maxHitPoints > 1
         if isBoss {
           let pulse = Int32(sin(animationClock * 8.0) * 6.0)
-          SDL_SetRenderDrawColor(renderer, 255, 185, 45, 95)
-          fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 10 + pulse)
-        } else {
-          SDL_SetRenderDrawColor(renderer, 0, 0, 0, 65)
-          fillCircle(renderer: renderer, cx: cx, cy: cy + 6, radius: maxDim / 2 - 4)
+          SDL_SetRenderDrawColor(renderer, 255, 185, 45, 72)
+          fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + sc(8) + pulse)
         }
         if !pumpkinTextures.isEmpty {
           let tex = pumpkinTextures[item.variant % pumpkinTextures.count]
@@ -1237,12 +1443,15 @@ private final class FruitNinjaLinuxApp {
           SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
         }
         if isBoss {
-          let pipW: Int32 = 18
-          let pipH: Int32 = 6
-          let pipGap: Int32 = 5
+          let pipW = sc(22)
+          let pipH = sc(8)
+          let pipGap = sc(6)
           let totalW = Int32(item.maxHitPoints) * pipW + Int32(item.maxHitPoints - 1) * pipGap
           let startX = cx - totalW / 2
-          let barY = cy - maxDim / 2 - 14
+          let barY = cy - maxDim / 2 - sc(18)
+          var bgBar = SDL_Rect(x: startX - 3, y: barY - 3, w: totalW + 6, h: pipH + 6)
+          SDL_SetRenderDrawColor(renderer, 14, 8, 20, 210)
+          SDL_RenderFillRect(renderer, &bgBar)
           for i in 0..<item.maxHitPoints {
             var pip = SDL_Rect(
               x: startX + Int32(i) * (pipW + pipGap),
@@ -1271,14 +1480,32 @@ private final class FruitNinjaLinuxApp {
         }
       case .power(let power):
         let glow: (UInt8, UInt8, UInt8)
+        let sweetIdx: Int
         switch power {
-        case .freeze: glow = (80, 228, 255)
-        case .frenzy: glow = (255, 218, 48)
-        case .doubleScore: glow = (85, 245, 125)
+        case .freeze:
+          glow = (80, 228, 255)
+          sweetIdx = 0
+        case .frenzy:
+          glow = (255, 218, 48)
+          sweetIdx = 2
+        case .doubleScore:
+          glow = (85, 245, 125)
+          sweetIdx = 1
         }
         SDL_SetRenderDrawColor(renderer, glow.0, glow.1, glow.2, 80)
         fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 6)
-        if let orb = powerOrbTex {
+        if !sweetTextures.isEmpty {
+          let tex = sweetTextures[sweetIdx % sweetTextures.count]
+          drawFit(
+            tex,
+            centerX: cx,
+            centerY: cy,
+            maxWidth: maxDim,
+            maxHeight: maxDim,
+            angleDeg: deg,
+            renderer: renderer
+          )
+        } else if let orb = powerOrbTex {
           SDL_SetTextureColorMod(orb.pointer, glow.0, glow.1, glow.2)
           drawFit(
             orb,
@@ -1290,11 +1517,6 @@ private final class FruitNinjaLinuxApp {
             renderer: renderer
           )
           SDL_SetTextureColorMod(orb.pointer, 255, 255, 255)
-        } else if !sweetTextures.isEmpty {
-          let tex = sweetTextures[item.variant % sweetTextures.count]
-          SDL_SetTextureColorMod(tex.pointer, glow.0, glow.1, glow.2)
-          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
-          SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
         }
       }
     }
@@ -1319,20 +1541,18 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
-    // Ghost hero (follows cursor; blinks during brief invulnerability after taking a hit).
+    // Ghost hero holding the Emerald Ectoplasm Blade in hand (blinks after taking a hit).
     let gx = Int32(ghostPos.x * w) + shakeX
     let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
     let gSize = Int32(0.115 * minDim)
     let hurting = engine.ghostHitCooldown > 0
     if hurting {
       SDL_SetRenderDrawColor(renderer, 255, 75, 75, 95)
-    } else {
-      SDL_SetRenderDrawColor(renderer, 125, 232, 255, pointerDown ? 78 : 42)
+      fillCircle(renderer: renderer, cx: gx, cy: gy, radius: gSize / 2)
     }
-    fillCircle(renderer: renderer, cx: gx, cy: gy, radius: gSize / 2)
+    let blinkAlpha: UInt8 =
+      hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
     if let phantom = phantomTex {
-      let blinkAlpha: UInt8 =
-        hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
       SDL_SetTextureAlphaMod(phantom.pointer, blinkAlpha)
       drawFit(
         phantom,
@@ -1345,6 +1565,16 @@ private final class FruitNinjaLinuxApp {
       )
       SDL_SetTextureAlphaMod(phantom.pointer, 255)
     }
+    let swordSwing = sin(ectoplasmSlashAngle) * (ectoplasmSlashGlow * 36.0)
+    drawSwordInGhostHand(
+      gx: gx,
+      gy: gy,
+      gSize: gSize,
+      ghostTiltDeg: ghostTilt,
+      swingDeg: swordSwing,
+      alpha: blinkAlpha,
+      renderer: renderer
+    )
     if damageFlashRemaining > 0 {
       var flash = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
       let alpha = UInt8(min(140, Int(damageFlashRemaining / 0.35 * 140)))
@@ -1361,7 +1591,7 @@ private final class FruitNinjaLinuxApp {
       let y1 = Int32(seg.from.y * h)
       let x2 = Int32(seg.to.x * w)
       let y2 = Int32(seg.to.y * h)
-      SDL_SetRenderDrawColor(renderer, 85, 225, 255, outerAlpha)
+      SDL_SetRenderDrawColor(renderer, 55, 245, 165, outerAlpha)
       for ox in Int32(-2)...Int32(2) {
         SDL_RenderDrawLine(renderer, x1 + ox, y1, x2 + ox, y2)
         SDL_RenderDrawLine(renderer, x1, y1 + ox, x2, y2 + ox)
@@ -1389,8 +1619,8 @@ private final class FruitNinjaLinuxApp {
     drawText(
       "\(engine.score)",
       font: fontScoreLarge ?? fontMedium,
-      x: 28,
-      y: 16,
+      x: sc(28),
+      y: sc(16),
       color: SDL_Color(r: 255, g: 228, b: 128, a: 255),
       centered: false,
       renderer: renderer
@@ -1400,13 +1630,18 @@ private final class FruitNinjaLinuxApp {
       let lives = engine.lives
       let lifeR = sc(14)
       for i in 0..<3 {
-        let cx = windowWidth - sc(124) + Int32(i) * sc(38)
-        let cy = sc(40)
+        let cx = windowWidth - sc(128) + Int32(i) * sc(40)
+        let cy = sc(38)
         if i < lives {
           SDL_SetRenderDrawColor(renderer, 255, 138, 28, 255)
           fillCircle(renderer: renderer, cx: cx, cy: cy, radius: lifeR)
           SDL_SetRenderDrawColor(renderer, 255, 232, 130, 235)
-          fillCircle(renderer: renderer, cx: cx - lifeR / 4, cy: cy - lifeR / 4, radius: max(3, lifeR / 3))
+          fillCircle(
+            renderer: renderer,
+            cx: cx - lifeR / 4,
+            cy: cy - lifeR / 4,
+            radius: max(3, lifeR / 3)
+          )
         } else {
           SDL_SetRenderDrawColor(renderer, 42, 24, 38, 195)
           fillCircle(renderer: renderer, cx: cx, cy: cy, radius: lifeR)
@@ -1418,10 +1653,12 @@ private final class FruitNinjaLinuxApp {
       }
     } else if let remaining = engine.remainingSeconds {
       let secs = Int(ceil(remaining))
+      let timeText = "\(secs)s"
+      let tm = measureText(timeText, font: fontScoreLarge ?? fontMedium)
       drawText(
-        "\(secs)s",
+        timeText,
         font: fontScoreLarge ?? fontMedium,
-        x: windowWidth - sc(126),
+        x: windowWidth - sc(28) - tm.w,
         y: sc(16),
         color: secs <= 10
           ? SDL_Color(r: 255, g: 92, b: 92, a: 255)
@@ -1431,13 +1668,15 @@ private final class FruitNinjaLinuxApp {
       )
     }
 
+    let hintText = isMuted ? "MUTED (M)" : "PAUSE (P) • MUTE (M)"
+    let hm = measureText(hintText, font: fontSmall)
     drawText(
-      isMuted ? "MUTED (M)" : "PAUSE (P) • MUTE (M)",
+      hintText,
       font: fontSmall,
-      x: windowWidth - sc(136),
-      y: sc(66),
-      color: SDL_Color(r: 185, g: 205, b: 235, a: 175),
-      centered: true,
+      x: windowWidth - sc(28) - hm.w,
+      y: sc(74),
+      color: SDL_Color(r: 195, g: 215, b: 245, a: 190),
+      centered: false,
       renderer: renderer
     )
 
@@ -2046,6 +2285,40 @@ private final class FruitNinjaLinuxApp {
     } else {
       SDL_RenderCopyEx(renderer, tex.pointer, nil, &dst, angleDeg, nil, SDL_FLIP_NONE)
     }
+  }
+
+  /// Renders the Ectoplasm Sword pivoted around its grip inside the Ghost's outstretched hand.
+  private func drawSwordInGhostHand(
+    gx: Int32,
+    gy: Int32,
+    gSize: Int32,
+    ghostTiltDeg: Double,
+    swingDeg: Double,
+    alpha: UInt8,
+    renderer: OpaquePointer
+  ) {
+    guard let ecto = ectoplasmBladeTex else { return }
+    let rad = ghostTiltDeg * .pi / 180.0
+    let dx0 = Double(gSize) * 0.37
+    let dy0 = Double(gSize) * -0.14
+    let handX = gx + Int32((dx0 * cos(rad) - dy0 * sin(rad)).rounded())
+    let handY = gy + Int32((dx0 * sin(rad) + dy0 * cos(rad)).rounded())
+    let swordSize = max(16, Int32((Double(gSize) * 1.15).rounded()))
+    let pivotX = Int32((Double(swordSize) * 0.26).rounded())
+    let pivotY = Int32((Double(swordSize) * 0.74).rounded())
+    var dst = SDL_Rect(x: handX - pivotX, y: handY - pivotY, w: swordSize, h: swordSize)
+    var pivot = SDL_Point(x: pivotX, y: pivotY)
+    SDL_SetTextureAlphaMod(ecto.pointer, alpha)
+    SDL_RenderCopyEx(
+      renderer,
+      ecto.pointer,
+      nil,
+      &dst,
+      ghostTiltDeg * 1.25 + swingDeg,
+      &pivot,
+      SDL_FLIP_NONE
+    )
+    SDL_SetTextureAlphaMod(ecto.pointer, 255)
   }
 
   private func fillCircle(renderer: OpaquePointer, cx: Int32, cy: Int32, radius: Int32) {
