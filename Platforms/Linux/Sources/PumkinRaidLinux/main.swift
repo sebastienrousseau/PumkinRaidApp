@@ -396,14 +396,15 @@ private final class FruitNinjaLinuxApp {
         }
       }
     }
-    if let hdOrb = powerOrbTex {
-      sweetTextures.append(hdOrb)
-    } else {
-      for i in 1...3 {
-        if let tex = loadTexture(imgDir + "/sweet\(i).png", renderer: renderer) {
-          sweetTextures.append(tex)
-        }
+    for i in 1...3 {
+      if let tex = loadTexture(hdDir + "/sweet\(i)-hd.png", renderer: renderer)
+        ?? loadTexture(imgDir + "/sweet\(i).png", renderer: renderer)
+      {
+        sweetTextures.append(tex)
       }
+    }
+    if sweetTextures.isEmpty, let hdOrb = powerOrbTex {
+      sweetTextures.append(hdOrb)
     }
     if let leftHalf = loadTexture(hdDir + "/pumpkin-half-left-hd.png", renderer: renderer),
       let rightHalf = loadTexture(hdDir + "/pumpkin-half-right-hd.png", renderer: renderer)
@@ -1208,7 +1209,7 @@ private final class FruitNinjaLinuxApp {
       (ectoplasmBladeTex, "ECTOPLASM SLASH", "Drag to cleave", (85, 225, 255)),
       (pumpkinTextures.first, "DODGE PUMPKINS", "Hits cost lives", (255, 165, 45)),
       (bombTex, "CURSED BOMBS", "Avoid explosions", (235, 75, 115)),
-      (powerOrbTex ?? sweetTextures.first, "REAP SWEETS", "Freeze & Frenzy", (95, 240, 145)),
+      (powerOrbTex ?? sweetTextures.last ?? sweetTextures.first, "REAP SWEETS", "Freeze & Frenzy", (95, 240, 145)),
     ]
     for (idx, item) in legendItems.enumerated() {
       var box = SDL_Rect(
@@ -1354,7 +1355,7 @@ private final class FruitNinjaLinuxApp {
       let y1 = Int32(seg.from.y * h)
       let x2 = Int32(seg.to.x * w)
       let y2 = Int32(seg.to.y * h)
-      SDL_SetRenderDrawColor(renderer, 65, 225, 255, outerAlpha)
+      SDL_SetRenderDrawColor(renderer, 55, 245, 165, outerAlpha)
       for ox in Int32(-2)...Int32(2) {
         SDL_RenderDrawLine(renderer, x1 + ox, y1, x2 + ox, y2)
         SDL_RenderDrawLine(renderer, x1, y1 + ox, x2, y2 + ox)
@@ -1479,14 +1480,32 @@ private final class FruitNinjaLinuxApp {
         }
       case .power(let power):
         let glow: (UInt8, UInt8, UInt8)
+        let sweetIdx: Int
         switch power {
-        case .freeze: glow = (80, 228, 255)
-        case .frenzy: glow = (255, 218, 48)
-        case .doubleScore: glow = (85, 245, 125)
+        case .freeze:
+          glow = (80, 228, 255)
+          sweetIdx = 0
+        case .frenzy:
+          glow = (255, 218, 48)
+          sweetIdx = 2
+        case .doubleScore:
+          glow = (85, 245, 125)
+          sweetIdx = 1
         }
         SDL_SetRenderDrawColor(renderer, glow.0, glow.1, glow.2, 80)
         fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 6)
-        if let orb = powerOrbTex {
+        if !sweetTextures.isEmpty {
+          let tex = sweetTextures[sweetIdx % sweetTextures.count]
+          drawFit(
+            tex,
+            centerX: cx,
+            centerY: cy,
+            maxWidth: maxDim,
+            maxHeight: maxDim,
+            angleDeg: deg,
+            renderer: renderer
+          )
+        } else if let orb = powerOrbTex {
           SDL_SetTextureColorMod(orb.pointer, glow.0, glow.1, glow.2)
           drawFit(
             orb,
@@ -1498,11 +1517,6 @@ private final class FruitNinjaLinuxApp {
             renderer: renderer
           )
           SDL_SetTextureColorMod(orb.pointer, 255, 255, 255)
-        } else if !sweetTextures.isEmpty {
-          let tex = sweetTextures[item.variant % sweetTextures.count]
-          SDL_SetTextureColorMod(tex.pointer, glow.0, glow.1, glow.2)
-          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
-          SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
         }
       }
     }
@@ -1584,7 +1598,7 @@ private final class FruitNinjaLinuxApp {
       let y1 = Int32(seg.from.y * h)
       let x2 = Int32(seg.to.x * w)
       let y2 = Int32(seg.to.y * h)
-      SDL_SetRenderDrawColor(renderer, 85, 225, 255, outerAlpha)
+      SDL_SetRenderDrawColor(renderer, 55, 245, 165, outerAlpha)
       for ox in Int32(-2)...Int32(2) {
         SDL_RenderDrawLine(renderer, x1 + ox, y1, x2 + ox, y2)
         SDL_RenderDrawLine(renderer, x1, y1 + ox, x2, y2 + ox)
