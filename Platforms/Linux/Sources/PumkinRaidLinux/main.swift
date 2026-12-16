@@ -2218,6 +2218,50 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func drawButton(
+    _ rect: SDL_Rect,
+    title: String,
+    isPrimary: Bool,
+    renderer: OpaquePointer
+  ) {
+    let hovered = contains(rect, x: mouseX, y: mouseY)
+    if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
+      let mod: UInt8 = hovered ? 255 : 228
+      SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
+      drawFit(
+        tex,
+        centerX: rect.x + rect.w / 2,
+        centerY: rect.y + rect.h / 2,
+        maxWidth: rect.w,
+        maxHeight: rect.h,
+        angleDeg: 0,
+        renderer: renderer
+      )
+      SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+    } else {
+      var r = rect
+      SDL_SetRenderDrawColor(
+        renderer,
+        isPrimary ? 210 : 48,
+        isPrimary ? 105 : 36,
+        isPrimary ? 28 : 68,
+        240
+      )
+      SDL_RenderFillRect(renderer, &r)
+    }
+    drawText(
+      title,
+      font: fontSmall,
+      x: rect.x + rect.w / 2,
+      y: rect.y + rect.h / 2,
+      color: SDL_Color(r: 255, g: 245, b: 225, a: 255),
+      centered: true,
+      vCentered: true,
+      scaleMultiplier: 0.78,
+      renderer: renderer
+    )
+  }
+
   private func drawDojoCard(
     _ rect: SDL_Rect,
     headerHeight: Int32,
