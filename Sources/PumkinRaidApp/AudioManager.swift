@@ -7,16 +7,24 @@ final class AudioManager {
   static let maximumEffectVoices = 12
 
   private let logger = Logger(subsystem: "com.sebastienrousseau.PumkinRaidApp", category: "Audio")
+  private let spatialEngine = AVAudioEngine()
+  private let environmentNode = AVAudioEnvironmentNode()
   private var musicPlayer: AVAudioPlayer?
   private var effectPlayers: [AVAudioPlayer] = []
+  private var spatialNodes: [AVAudioPlayerNode] = []
   private var effectData: [String: Data] = [:]
+  private var effectBuffers: [String: AVAudioPCMBuffer] = [:]
   private var variationCounter = 0
   private var currentIntensity = -1
   private var isFrenzyActive = false
+  private var spatialReady = false
 
   private init() {
     configureSession()
-    preloadEffects(["bow_wah", "creaking_door", "ding", "explode", "female_scream", "slice"])
+    preloadEffects([
+      "bow_wah", "creaking_door", "ding", "explode", "female_scream", "slice", "whoosh",
+    ])
+    configureSpatialEngine()
   }
 
   func startMusic(enabled: Bool) {
@@ -87,10 +95,27 @@ final class AudioManager {
     stopMusic()
     for player in effectPlayers { player.stop() }
     effectPlayers.removeAll(keepingCapacity: true)
+    for node in spatialNodes {
+      node.stop()
+      spatialEngine.detach(node)
+    }
+    spatialNodes.removeAll(keepingCapacity: true)
   }
 
-  func play(_ name: String, enabled: Bool, rateOverride: Float? = nil) {
+  func play(
+    _ name: String,
+    enabled: Bool,
+    normalizedX: Double? = nil,
+    normalizedY: Double? = nil,
+    rateOverride: Float? = nil
+  ) {
     guard enabled else { return }
+    if let nx = normalizedX,
+      rateOverride == nil,
+      playSpatial(name, normalizedX: nx, normalizedY: normalizedY ?? 0.5)
+    {
+      return
+    }
     do {
       let player: AVAudioPlayer
       if let data = effectData[name] {
@@ -109,6 +134,9 @@ final class AudioManager {
       variationCounter &+= 1
       player.enableRate = true
       player.rate = rateOverride ?? [0.96, 1, 1.04][variationCounter % 3]
+      if let nx = normalizedX {
+        player.pan = Float(min(1.0, max(-1.0, (nx - 0.5) * 1.8)))
+      }
       player.volume = 0.94
       player.prepareToPlay()
       guard player.play() else {
@@ -124,12 +152,66 @@ final class AudioManager {
     }
   }
 
+  private func playSpatial(_ name: String, normalizedX: Double, normalizedY: Double) -> Bool {
+    guard spatialReady, let buffer = effectBuffers[name] else { return false }
+    while spatialNodes.count >= Self.maximumEffectVoices {
+      let oldest = spatialNodes.removeFirst()
+      oldest.stop()
+      spatialEngine.detach(oldest)
+    }
+    let node = AVAudioPlayerNode()
+    let nodeID = ObjectIdentifier(node)
+    node.renderingAlgorithm = .HRTFHQ
+    node.position = AVAudio3DPoint(
+      x: Float((normalizedX - 0.5) * 4.0),
+      y: Float((0.5 - normalizedY) * 2.5),
+      z: -1.2
+    )
+    spatialEngine.attach(node)
+    spatialEngine.connect(node, to: environmentNode, format: buffer.format)
+    node.scheduleBuffer(buffer, at: nil, options: []) { [weak self] in
+      Task { @MainActor in
+        self?.detachSpatialNode(id: nodeID)
+      }
+    }
+    node.play()
+    spatialNodes.append(node)
+    return true
+  }
+
+  private func detachSpatialNode(id: ObjectIdentifier) {
+    guard let idx = spatialNodes.firstIndex(where: { ObjectIdentifier($0) == id }) else { return }
+    let node = spatialNodes.remove(at: idx)
+    spatialEngine.detach(node)
+  }
+
+  private func configureSpatialEngine() {
+    spatialEngine.attach(environmentNode)
+    environmentNode.listenerPosition = AVAudio3DPoint(x: 0, y: 0, z: 0)
+    spatialEngine.connect(environmentNode, to: spatialEngine.mainMixerNode, format: nil)
+    do {
+      try spatialEngine.start()
+      spatialReady = true
+    } catch {
+      spatialReady = false
+    }
+  }
+
   private func preloadEffects(_ names: [String]) {
     for name in names {
       guard let url = resourceURL(name: name, extensions: ["wav", "aifc"]),
         let data = try? Data(contentsOf: url)
       else { continue }
       effectData[name] = data
+      if let file = try? AVAudioFile(forReading: url),
+        let buffer = AVAudioPCMBuffer(
+          pcmFormat: file.processingFormat,
+          frameCapacity: AVAudioFrameCount(file.length)
+        )
+      {
+        try? file.read(into: buffer)
+        effectBuffers[name] = buffer
+      }
     }
   }
 
@@ -150,7 +232,15 @@ final class AudioManager {
     #if os(iOS) || os(tvOS)
       do {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try session.setCategory(
+          .playback,
+          mode: .default,
+          policy: .default,
+          options: [.mixWithOthers]
+        )
+        if #available(iOS 15.0, tvOS 15.0, *) {
+          try session.setSupportsMultichannelContent(true)
+        }
         try session.setActive(true)
       } catch {
         logger.error(

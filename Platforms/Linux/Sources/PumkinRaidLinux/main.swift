@@ -143,12 +143,19 @@ private final class FruitNinjaLinuxApp {
 
   private var music: OpaquePointer?
   private var sliceSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var whooshSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var explodeSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var dingSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var screamSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var comboChimeChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
+  private var comboPitchBuffers: [UnsafeMutablePointer<UInt8>] = []
   private var audioReady = false
+  private var isMuted = false
+  private var whooshCooldown = 0.0
 
   private var running = true
+  private var isPaused = false
+  private var gameOverClock = 0.0
   private var windowWidth: Int32 = 1_120
   private var windowHeight: Int32 = 720
   private var screen: AppScreen = .menu
@@ -244,9 +251,9 @@ private final class FruitNinjaLinuxApp {
     _ = TTF_Init()
     defer { TTF_Quit() }
 
-    if Mix_OpenAudio(44_100, UInt16(AUDIO_S16SYS), 2, 1_024) == 0 {
+    if Mix_OpenAudio(44_100, UInt16(AUDIO_S16SYS), 2, 256) == 0 {
       audioReady = true
-      Mix_AllocateChannels(16)
+      Mix_AllocateChannels(24)
     }
     defer {
       freeAudio()
@@ -301,23 +308,39 @@ private final class FruitNinjaLinuxApp {
 
       pollEvents()
 
+      if whooshCooldown > 0 {
+        whooshCooldown = max(0, whooshCooldown - dt)
+      }
       if screen == .playing {
-        if hitStopRemaining > 0 {
-          hitStopRemaining = max(0, hitStopRemaining - dt)
-        } else {
-          let events = engine.step(deltaTime: dt, ghostPosition: ghostPos)
-          handleEvents(events)
+        if !isPaused {
+          if hitStopRemaining > 0 {
+            hitStopRemaining = max(0, hitStopRemaining - dt)
+          } else {
+            let events = engine.step(deltaTime: dt, ghostPosition: ghostPos)
+            handleEvents(events)
+          }
+          updateGhost(dt: dt)
+          if shakeRemaining > 0 {
+            shakeRemaining = max(0, shakeRemaining - dt)
+          }
+          if damageFlashRemaining > 0 {
+            damageFlashRemaining = max(0, damageFlashRemaining - dt)
+          }
+          updateEffects(dt: dt)
         }
+      } else {
+        if screen == .gameOver {
+          gameOverClock += dt
+        }
+        updateGhost(dt: dt)
+        if shakeRemaining > 0 {
+          shakeRemaining = max(0, shakeRemaining - dt)
+        }
+        if damageFlashRemaining > 0 {
+          damageFlashRemaining = max(0, damageFlashRemaining - dt)
+        }
+        updateEffects(dt: dt)
       }
-
-      updateGhost(dt: dt)
-      if shakeRemaining > 0 {
-        shakeRemaining = max(0, shakeRemaining - dt)
-      }
-      if damageFlashRemaining > 0 {
-        damageFlashRemaining = max(0, damageFlashRemaining - dt)
-      }
-      updateEffects(dt: dt)
       render(renderer: renderer)
     }
     return 0
@@ -400,9 +423,45 @@ private final class FruitNinjaLinuxApp {
       let audioDir = resourcesPath + "/Audio"
       music = Mix_LoadMUS(audioDir + "/mysterious_house.mp3")
       sliceSFX = Mix_LoadWAV(audioDir + "/slice.wav")
+      whooshSFX = Mix_LoadWAV(audioDir + "/whoosh.wav")
       explodeSFX = Mix_LoadWAV(audioDir + "/explode.wav")
       dingSFX = Mix_LoadWAV(audioDir + "/ding.wav")
       screamSFX = Mix_LoadWAV(audioDir + "/female_scream.wav")
+      buildComboPitchChimes(from: dingSFX)
+    }
+  }
+
+  private func buildComboPitchChimes(from base: UnsafeMutablePointer<Mix_Chunk>?) {
+    guard let base, let srcRaw = base.pointee.abuf else { return }
+    let byteCount = Int(base.pointee.alen)
+    let sampleFrames = byteCount / 4  // Stereo 16-bit (2ch * 2bytes)
+    guard sampleFrames > 16 else { return }
+    let src = UnsafeRawPointer(srcRaw).bindMemory(to: Int16.self, capacity: sampleFrames * 2)
+    let semitones: [Double] = [0, 2, 4, 7, 12]
+    for st in semitones {
+      let ratio = pow(2.0, st / 12.0)
+      let outFrames = max(16, Int(Double(sampleFrames) / ratio))
+      let outBytes = outFrames * 4
+      let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: outBytes)
+      let dst = UnsafeMutableRawPointer(buf).bindMemory(to: Int16.self, capacity: outFrames * 2)
+      for i in 0..<outFrames {
+        let pos = Double(i) * ratio
+        let i0 = min(sampleFrames - 1, Int(pos))
+        let i1 = min(sampleFrames - 1, i0 + 1)
+        let frac = pos - Double(i0)
+        for ch in 0..<2 {
+          let s0 = Double(src[i0 * 2 + ch])
+          let s1 = Double(src[i1 * 2 + ch])
+          let sample = s0 + (s1 - s0) * frac
+          dst[i * 2 + ch] = Int16(max(-32_767, min(32_767, Int(sample))))
+        }
+      }
+      if let chunk = Mix_QuickLoad_RAW(buf, UInt32(outBytes)) {
+        comboPitchBuffers.append(buf)
+        comboChimeChunks.append(chunk)
+      } else {
+        buf.deallocate()
+      }
     }
   }
 
@@ -441,11 +500,39 @@ private final class FruitNinjaLinuxApp {
 
   private func freeAudio() {
     if let music { Mix_FreeMusic(music) }
-    [sliceSFX, explodeSFX, dingSFX, screamSFX].compactMap { $0 }.forEach { Mix_FreeChunk($0) }
+    [sliceSFX, whooshSFX, explodeSFX, dingSFX, screamSFX].compactMap { $0 }.forEach {
+      Mix_FreeChunk($0)
+    }
+    for chunk in comboChimeChunks { Mix_FreeChunk(chunk) }
+    for buf in comboPitchBuffers { buf.deallocate() }
+    comboChimeChunks.removeAll()
+    comboPitchBuffers.removeAll()
+  }
+
+  private func toggleMute() {
+    isMuted.toggle()
+    if audioReady {
+      Mix_VolumeMusic(isMuted ? 0 : (isPaused ? 24 : 72))
+      Mix_Volume(-1, isMuted ? 0 : MIX_MAX_VOLUME)
+    }
+  }
+
+  private func setPaused(_ paused: Bool) {
+    isPaused = paused
+    pointerDown = false
+    lastPointer = nil
+    if audioReady && !isMuted {
+      Mix_VolumeMusic(paused ? 24 : 72)
+    }
   }
 
   private func startRun(mode: FruitNinjaMode) {
     selectedMode = mode
+    isPaused = false
+    gameOverClock = 0
+    if audioReady && !isMuted {
+      Mix_VolumeMusic(72)
+    }
     let seed = UInt64(Date().timeIntervalSince1970 * 1_000_000)
     engine = FruitSliceEngine(seed: seed, mode: mode)
     trails.removeAll(keepingCapacity: true)
@@ -492,6 +579,8 @@ private final class FruitNinjaLinuxApp {
             handleMenuClick(x: x, y: y)
           } else if screen == .gameOver {
             handleGameOverClick(x: x, y: y)
+          } else if isPaused {
+            handlePauseClick(x: x, y: y)
           } else {
             let point = normalized(x: x, y: y)
             pointerDown = true
@@ -503,9 +592,16 @@ private final class FruitNinjaLinuxApp {
         mouseX = event.motion.x
         mouseY = event.motion.y
         let point = normalized(x: event.motion.x, y: event.motion.y)
-        ghostTarget = point
-        if screen == .playing, pointerDown {
+        if !isPaused {
+          ghostTarget = point
+        }
+        if screen == .playing, !isPaused, pointerDown {
           if let previous = lastPointer {
+            let dist = hypot(point.x - previous.x, point.y - previous.y)
+            if dist > 0.048 && whooshCooldown <= 0 {
+              playSFX(whooshSFX, at: point)
+              whooshCooldown = 0.16
+            }
             trails.append(TrailSegment(from: previous, to: point, life: 0.20))
             let events = engine.slice(from: previous, to: point)
             handleEvents(events)
@@ -523,24 +619,59 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func pauseButtonRects() -> (resume: SDL_Rect, restart: SDL_Rect, menu: SDL_Rect) {
+    let cardW = min(sc(420), windowWidth - sc(48))
+    let cardH = sc(290)
+    let cardX = (windowWidth - cardW) / 2
+    let cardY = (windowHeight - cardH) / 2
+    let btnW = cardW - sc(56)
+    let btnH = sc(52)
+    let x = cardX + sc(28)
+    let resume = SDL_Rect(x: x, y: cardY + sc(78), w: btnW, h: btnH)
+    let restart = SDL_Rect(x: x, y: cardY + sc(144), w: btnW, h: btnH)
+    let menu = SDL_Rect(x: x, y: cardY + sc(210), w: btnW, h: btnH)
+    return (resume, restart, menu)
+  }
+
+  private func handlePauseClick(x: Int32, y: Int32) {
+    let rects = pauseButtonRects()
+    if contains(rects.resume, x: x, y: y) {
+      setPaused(false)
+    } else if contains(rects.restart, x: x, y: y) {
+      startRun(mode: selectedMode)
+    } else if contains(rects.menu, x: x, y: y) {
+      setPaused(false)
+      screen = .menu
+    }
+  }
+
   private func handleKey(_ key: SDL_Keycode) {
     switch key {
-    case SDL_Keycode(SDLK_ESCAPE.rawValue):
-      if screen == .playing || screen == .gameOver {
+    case SDL_Keycode(SDLK_ESCAPE.rawValue), SDL_Keycode(SDLK_p.rawValue):
+      if screen == .playing {
+        setPaused(!isPaused)
+      } else if screen == .gameOver, key == SDL_Keycode(SDLK_ESCAPE.rawValue) {
         screen = .menu
-      } else {
+      } else if screen == .menu, key == SDL_Keycode(SDLK_ESCAPE.rawValue) {
         running = false
       }
+    case SDL_Keycode(SDLK_q.rawValue):
+      if screen == .playing && isPaused {
+        setPaused(false)
+        screen = .menu
+      }
+    case SDL_Keycode(SDLK_m.rawValue):
+      toggleMute()
     case SDL_Keycode(SDLK_r.rawValue), SDL_Keycode(SDLK_RETURN.rawValue):
-      if screen != .playing {
+      if screen != .playing || isPaused {
         startRun(mode: selectedMode)
       }
     case SDL_Keycode(SDLK_1.rawValue):
-      startRun(mode: .classic)
+      if screen != .playing || isPaused { startRun(mode: .classic) }
     case SDL_Keycode(SDLK_2.rawValue):
-      startRun(mode: .zen)
+      if screen != .playing || isPaused { startRun(mode: .zen) }
     case SDL_Keycode(SDLK_3.rawValue):
-      startRun(mode: .arcade)
+      if screen != .playing || isPaused { startRun(mode: .arcade) }
     default:
       break
     }
@@ -637,12 +768,12 @@ private final class FruitNinjaLinuxApp {
       switch event {
       case .sliced(let id, let kind, let pos, let angle, _):
         if kind == .pumpkin {
-          playSFX(sliceSFX)
+          playSFX(sliceSFX, at: pos)
           spawnSplitHalves(at: pos, cutAngle: angle)
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
         }
       case .bossHit(_, let remainingHP, let pos):
-        playSFX(sliceSFX)
+        playSFX(sliceSFX, at: pos)
         hitStopRemaining = 0.025
         triggerShake(intensity: 6.0, duration: 0.14)
         callouts.append(
@@ -658,7 +789,12 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .combo(let count, let bonus, let pos):
-        playSFX(dingSFX)
+        if !comboChimeChunks.isEmpty {
+          let pitchIdx = min(comboChimeChunks.count - 1, max(0, count - 3))
+          playSFX(comboChimeChunks[pitchIdx], at: pos)
+        } else {
+          playSFX(dingSFX, at: pos)
+        }
         hitStopRemaining = 0.035
         triggerShake(intensity: min(10, Double(count) * 2.2), duration: 0.22)
         callouts.append(
@@ -674,7 +810,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .critical(_, let bonus, let pos):
-        playSFX(dingSFX)
+        playSFX(dingSFX, at: pos)
         callouts.append(
           FloatingCallout(
             text: "CRIT +\(bonus)!",
@@ -688,7 +824,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .powerActivated(let power, let pos):
-        playSFX(dingSFX)
+        playSFX(dingSFX, at: pos)
         let label: String
         let color: (UInt8, UInt8, UInt8)
         switch power {
@@ -715,7 +851,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .bombSliced(let id, let pos, let fatal):
-        playSFX(explodeSFX)
+        playSFX(explodeSFX, at: pos)
         triggerShake(intensity: 12, duration: 0.35)
         splatters.append(makeSplatter(at: pos, seed: id, r: 175, g: 55, b: 225))
         callouts.append(
@@ -746,11 +882,11 @@ private final class FruitNinjaLinuxApp {
       case .ghostHit(let id, let kind, let remainingLives, let pos):
         damageFlashRemaining = 0.35
         if kind == .bomb {
-          playSFX(explodeSFX)
+          playSFX(explodeSFX, at: pos)
           triggerShake(intensity: 12, duration: 0.32)
           splatters.append(makeSplatter(at: pos, seed: id, r: 220, g: 55, b: 95))
         } else {
-          playSFX(screamSFX)
+          playSFX(screamSFX, at: pos)
           triggerShake(intensity: 8, duration: 0.25)
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 125, b: 35))
         }
@@ -769,6 +905,7 @@ private final class FruitNinjaLinuxApp {
         )
       case .gameOver:
         lastRunIsNewBest = recordCurrentScore()
+        gameOverClock = 0
         playSFX(screamSFX)
         screen = .gameOver
       case .waveLaunched:
@@ -907,6 +1044,9 @@ private final class FruitNinjaLinuxApp {
       }
       renderArena(renderer: renderer, shakeX: shakeX, shakeY: shakeY)
       renderHUD(renderer: renderer)
+      if isPaused {
+        renderPauseOverlay(renderer: renderer)
+      }
     case .gameOver:
       renderGameOver(renderer: renderer)
     }
@@ -1037,6 +1177,27 @@ private final class FruitNinjaLinuxApp {
           radius: dr
         )
       }
+    }
+
+    // Offscreen directional telegraphs for incoming side/top spawns.
+    let margin = sc(22)
+    let pulseR = sc(10) + Int32(abs(sin(animationClock * 10.0)) * Double(sc(4)))
+    for item in engine.items {
+      let offX = item.position.x < 0.02 || item.position.x > 0.98
+      let offY = item.position.y < 0.02
+      guard offX || offY else { continue }
+      let tx = min(windowWidth - margin, max(margin, Int32(item.position.x * w)))
+      let ty = min(windowHeight - margin, max(margin, Int32(item.position.y * h)))
+      let col: (UInt8, UInt8, UInt8)
+      switch item.kind {
+      case .bomb: col = (255, 55, 95)
+      case .power: col = (85, 235, 255)
+      case .pumpkin: col = (255, 165, 45)
+      }
+      SDL_SetRenderDrawColor(renderer, col.0, col.1, col.2, 220)
+      fillCircle(renderer: renderer, cx: tx, cy: ty, radius: pulseR)
+      SDL_SetRenderDrawColor(renderer, 255, 255, 255, 240)
+      fillCircle(renderer: renderer, cx: tx, cy: ty, radius: max(2, pulseR / 3))
     }
 
     // Active tossed items (strict aspect-fit).
@@ -1237,23 +1398,31 @@ private final class FruitNinjaLinuxApp {
 
     if engine.mode == .classic {
       let lives = engine.lives
+      let lifeR = sc(14)
       for i in 0..<3 {
-        let cx = windowWidth - 118 + Int32(i * 38)
-        let cy: Int32 = 42
+        let cx = windowWidth - sc(124) + Int32(i) * sc(38)
+        let cy = sc(40)
         if i < lives {
-          SDL_SetRenderDrawColor(renderer, 255, 82, 82, 255)
+          SDL_SetRenderDrawColor(renderer, 255, 138, 28, 255)
+          fillCircle(renderer: renderer, cx: cx, cy: cy, radius: lifeR)
+          SDL_SetRenderDrawColor(renderer, 255, 232, 130, 235)
+          fillCircle(renderer: renderer, cx: cx - lifeR / 4, cy: cy - lifeR / 4, radius: max(3, lifeR / 3))
         } else {
-          SDL_SetRenderDrawColor(renderer, 58, 38, 52, 165)
+          SDL_SetRenderDrawColor(renderer, 42, 24, 38, 195)
+          fillCircle(renderer: renderer, cx: cx, cy: cy, radius: lifeR)
+          SDL_SetRenderDrawColor(renderer, 255, 72, 72, 245)
+          let xr = lifeR / 2
+          SDL_RenderDrawLine(renderer, cx - xr, cy - xr, cx + xr, cy + xr)
+          SDL_RenderDrawLine(renderer, cx - xr, cy + xr, cx + xr, cy - xr)
         }
-        fillCircle(renderer: renderer, cx: cx, cy: cy, radius: 13)
       }
     } else if let remaining = engine.remainingSeconds {
       let secs = Int(ceil(remaining))
       drawText(
         "\(secs)s",
         font: fontScoreLarge ?? fontMedium,
-        x: windowWidth - 118,
-        y: 16,
+        x: windowWidth - sc(126),
+        y: sc(16),
         color: secs <= 10
           ? SDL_Color(r: 255, g: 92, b: 92, a: 255)
           : SDL_Color(r: 185, g: 235, b: 255, a: 255),
@@ -1261,6 +1430,16 @@ private final class FruitNinjaLinuxApp {
         renderer: renderer
       )
     }
+
+    drawText(
+      isMuted ? "MUTED (M)" : "PAUSE (P) • MUTE (M)",
+      font: fontSmall,
+      x: windowWidth - sc(136),
+      y: sc(66),
+      color: SDL_Color(r: 185, g: 205, b: 235, a: 175),
+      centered: true,
+      renderer: renderer
+    )
 
     if engine.powerState.isFrozen {
       drawText(
@@ -1335,6 +1514,65 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func renderPauseOverlay(renderer: OpaquePointer) {
+    var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    SDL_SetRenderDrawColor(renderer, 8, 5, 16, 175)
+    SDL_RenderFillRect(renderer, &veil)
+
+    let cardW = min(sc(420), windowWidth - sc(48))
+    let cardH = sc(290)
+    let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
+    drawDojoCard(card, headerHeight: sc(52), accent: (255, 178, 58), renderer: renderer)
+    drawText(
+      "PAUSED",
+      font: fontMedium,
+      x: card.x + card.w / 2,
+      y: card.y + sc(26),
+      color: SDL_Color(r: 255, g: 222, b: 120, a: 255),
+      centered: true,
+      vCentered: true,
+      renderer: renderer
+    )
+
+    let rects = pauseButtonRects()
+    let items: [(SDL_Rect, String, Bool)] = [
+      (rects.resume, "RESUME (P)", true),
+      (rects.restart, "RESTART (R)", false),
+      (rects.menu, "MAIN MENU (Q)", false),
+    ]
+    for (rect, label, isPrimary) in items {
+      let hovered = contains(rect, x: mouseX, y: mouseY)
+      if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
+        let mod: UInt8 = hovered ? 255 : 225
+        SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
+        drawFit(
+          tex,
+          centerX: rect.x + rect.w / 2,
+          centerY: rect.y + rect.h / 2,
+          maxWidth: rect.w,
+          maxHeight: rect.h,
+          angleDeg: 0,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+      } else {
+        var r = rect
+        SDL_SetRenderDrawColor(renderer, isPrimary ? 210 : 48, isPrimary ? 105 : 36, isPrimary ? 28 : 68, 240)
+        SDL_RenderFillRect(renderer, &r)
+      }
+      drawText(
+        label,
+        font: fontSmall,
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+        color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
+        centered: true,
+        vCentered: true,
+        renderer: renderer
+      )
+    }
+  }
+
   private func renderGameOver(renderer: OpaquePointer) {
     let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
     if let bg = gameOverBackdropTex {
@@ -1392,11 +1630,14 @@ private final class FruitNinjaLinuxApp {
       renderer: renderer
     )
     if lastRunIsNewBest {
+      let pop = gameOverClock < 0.35 ? 0.6 + 0.4 * (gameOverClock / 0.35) : 1.0
+      let sealW = Int32((Double(sc(230)) * pop).rounded())
+      let sealH = Int32((Double(sc(28)) * pop).rounded())
       var seal = SDL_Rect(
-        x: windowWidth / 2 - sc(115),
+        x: windowWidth / 2 - sealW / 2,
         y: bannerY + cartoucheH / 2 + sc(6),
-        w: sc(230),
-        h: sc(28)
+        w: sealW,
+        h: sealH
       )
       SDL_SetRenderDrawColor(renderer, 185, 118, 12, 235)
       SDL_RenderFillRect(renderer, &seal)
@@ -1424,7 +1665,11 @@ private final class FruitNinjaLinuxApp {
     drawDojoCard(leftRect, headerHeight: hdrH, accent: accent, renderer: renderer)
     drawDojoCard(rightRect, headerHeight: hdrH, accent: accent, renderer: renderer)
 
-    // Left Card: Final Score, Mode, Dojo Rank bar, Sliced & Combo stats.
+    // Left Card: Final Score count-up roll, Mode, Dojo Rank bar, Sliced & Combo stats.
+    let rollT = min(1.0, gameOverClock / 0.85)
+    let rollEase = 1.0 - pow(1.0 - rollT, 3.0)
+    let shownScore = Int((Double(engine.score) * rollEase).rounded())
+
     let modeLabel = LeaderboardStore.key(for: engine.mode).uppercased()
     drawText(
       "\(modeLabel) MODE",
@@ -1437,7 +1682,7 @@ private final class FruitNinjaLinuxApp {
       renderer: renderer
     )
     drawText(
-      "\(engine.score)",
+      "\(shownScore)",
       font: fontScoreLarge ?? fontMedium,
       x: leftRect.x + leftRect.w / 2,
       y: leftRect.y + sc(54),
@@ -1456,7 +1701,7 @@ private final class FruitNinjaLinuxApp {
     )
 
     // Dojo Rank & XP progress bar.
-    let rank = dojoRank(for: engine.score)
+    let rank = dojoRank(for: shownScore)
     drawText(
       rank.title,
       font: fontSmall,
@@ -1470,7 +1715,7 @@ private final class FruitNinjaLinuxApp {
     var barTrack = SDL_Rect(x: leftRect.x + sc(24), y: leftRect.y + sc(176), w: barW, h: sc(10))
     SDL_SetRenderDrawColor(renderer, 42, 32, 58, 255)
     SDL_RenderFillRect(renderer, &barTrack)
-    let pct = min(1.0, max(0.06, Double(engine.score) / Double(max(1, rank.nextTarget))))
+    let pct = min(1.0, max(0.06, Double(shownScore) / Double(max(1, rank.nextTarget))))
     var barFill = SDL_Rect(x: barTrack.x, y: barTrack.y, w: Int32(Double(barW) * pct), h: barTrack.h)
     SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 245)
     SDL_RenderFillRect(renderer, &barFill)
@@ -1852,9 +2097,21 @@ private final class FruitNinjaLinuxApp {
     SDL_RenderCopy(renderer, texture, nil, &dst)
   }
 
-  private func playSFX(_ chunk: UnsafeMutablePointer<Mix_Chunk>?) {
+  private func playSFX(_ chunk: UnsafeMutablePointer<Mix_Chunk>?, at position: Vector2? = nil) {
     guard audioReady, let chunk else { return }
-    Mix_PlayChannel(-1, chunk, 0)
+    let channel = Mix_PlayChannel(-1, chunk, 0)
+    guard channel >= 0 else { return }
+    if let pos = position {
+      let pan = min(1.0, max(-1.0, (pos.x - 0.5) * 1.85))
+      let left = UInt8(min(255, max(28, Int((1.0 - max(0.0, pan)) * 255.0))))
+      let right = UInt8(min(255, max(28, Int((1.0 + min(0.0, pan)) * 255.0))))
+      Mix_SetPanning(channel, left, right)
+      let dist = UInt8(min(90, Int(abs(pos.y - 0.5) * 60.0)))
+      Mix_SetDistance(channel, dist)
+    } else {
+      Mix_SetPanning(channel, 255, 255)
+      Mix_SetDistance(channel, 0)
+    }
   }
 
   private func contains(_ rect: SDL_Rect, x: Int32, y: Int32) -> Bool {
