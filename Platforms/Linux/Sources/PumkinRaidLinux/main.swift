@@ -30,6 +30,20 @@ private struct TrailSegment {
   var width: Double = 1.0
 }
 
+private struct GhostEcho {
+  let x: Double
+  let y: Double
+  let tilt: Double
+  var life: Double
+}
+
+private struct CutFlash {
+  let x: Double
+  let y: Double
+  let angle: Double
+  var life: Double
+}
+
 private struct SplitHalf {
   let variant: Int
   var x: Double
@@ -202,6 +216,23 @@ private struct LeaderboardStore: Codable {
     }
   }
 
+  func nextUnlockSummary() -> String {
+    let bladeTargets: [(Int, String)] = [
+      (30, "MOON EDGE"), (80, "EMBER BLADE"), (150, "SPIRIT FAN"),
+    ]
+    for (req, name) in bladeTargets where totalSliced < req {
+      return "NEXT UNLOCK: \(req - totalSliced) SLICES -> \(name)"
+    }
+    return "ALL BLADES & DOJOS UNLOCKED!"
+  }
+
+  func missionProgressLine() -> String {
+    let m1 = modes.values.flatMap { $0 }.contains { $0.combo >= 3 } ? "DONE" : "0/1"
+    let m2 = totalParries >= 1 ? "DONE" : "0/1"
+    let m3 = bestBlitz >= 2 ? "DONE" : "0/1"
+    return "MISSIONS: 3X COMBO [\(m1)] • PARRY BOMB [\(m2)] • BLITZ [\(m3)]"
+  }
+
   mutating func record(
     mode: FruitNinjaMode,
     score: Int,
@@ -247,6 +278,7 @@ private final class FruitNinjaLinuxApp {
   private var ectoplasmBladeTex: ManagedTexture?
   private var bombTex: ManagedTexture?
   private var powerOrbTex: ManagedTexture?
+  private var modeRingTex: ManagedTexture?
   private var pumpkinTextures: [ManagedTexture] = []
   private var sweetTextures: [ManagedTexture] = []
   private var pieceTextures: [ManagedTexture] = []
@@ -294,6 +326,10 @@ private final class FruitNinjaLinuxApp {
   private var halves: [SplitHalf] = []
   private var splatters: [SplatterDecal] = []
   private var callouts: [FloatingCallout] = []
+  private var ghostEchoes: [GhostEcho] = []
+  private var cutFlashes: [CutFlash] = []
+  private var ghostEchoCooldown = 0.0
+  private var showedFirstBombTip = false
   private var hitStopRemaining = 0.0
   private var shakeRemaining = 0.0
   private var shakeIntensity = 0.0
@@ -516,6 +552,7 @@ private final class FruitNinjaLinuxApp {
     ectoplasmBladeTex = loadTexture(hdDir + "/ectoplasm-blade-hd.png", renderer: renderer)
     bombTex = loadTexture(hdDir + "/bomb-hd.png", renderer: renderer)
     powerOrbTex = loadTexture(hdDir + "/power-orb-hd.png", renderer: renderer)
+    modeRingTex = loadTexture(hdDir + "/mode-ring-hd.png", renderer: renderer)
 
     if let hdPumpkin = loadTexture(hdDir + "/pumpkin-hd.png", renderer: renderer) {
       pumpkinTextures.append(hdPumpkin)
@@ -624,7 +661,7 @@ private final class FruitNinjaLinuxApp {
     let singles: [ManagedTexture?] = [
       backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex,
       panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, phantomWieldingTex, ghostHandTex, ectoplasmBladeTex,
-      bombTex, powerOrbTex,
+      bombTex, powerOrbTex, modeRingTex,
     ]
     var seen = Set<OpaquePointer>()
     for case let tex? in singles where seen.insert(tex.pointer).inserted {
@@ -699,6 +736,10 @@ private final class FruitNinjaLinuxApp {
     halves.removeAll(keepingCapacity: true)
     splatters.removeAll(keepingCapacity: true)
     callouts.removeAll(keepingCapacity: true)
+    ghostEchoes.removeAll(keepingCapacity: true)
+    cutFlashes.removeAll(keepingCapacity: true)
+    ghostEchoCooldown = 0
+    showedFirstBombTip = false
     hitStopRemaining = 0
     shakeRemaining = 0
     pointerDown = false
@@ -1083,6 +1124,7 @@ private final class FruitNinjaLinuxApp {
         if kind == .pumpkin {
           playSFX(sliceChunks.randomElement() ?? sliceSFX, at: pos)
           spawnSplitHalves(at: pos, cutAngle: angle)
+          cutFlashes.append(CutFlash(x: pos.x, y: pos.y, angle: angle, life: 0.16))
           splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
         }
       case .bossHit(_, let remainingHP, let pos):
@@ -1226,6 +1268,18 @@ private final class FruitNinjaLinuxApp {
         playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
         hitStopRemaining = 0.04
         triggerShake(intensity: 7.0, duration: 0.16)
+        halves.append(
+          SplitHalf(
+            variant: -1,
+            x: pos.x,
+            y: pos.y,
+            vx: (pos.x < 0.5 ? -0.55 : 0.55),
+            vy: -0.95,
+            rotation: 0,
+            spin: 12.0,
+            life: 0.75
+          )
+        )
         splatters.append(makeSplatter(at: pos, seed: id, r: 90, g: 245, b: 255))
         callouts.append(
           FloatingCallout(
@@ -1341,52 +1395,65 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func updateEffects(dt: Double) {
-    trails = trails.compactMap { seg in
-      let life = seg.life - dt
-      guard life > 0 else { return nil }
-      return TrailSegment(from: seg.from, to: seg.to, life: life, width: seg.width)
+    if screen == .playing, engine.soulFeverRemaining > 0 {
+      ghostEchoCooldown -= dt
+      if ghostEchoCooldown <= 0 {
+        ghostEchoCooldown = 0.055
+        ghostEchoes.append(GhostEcho(x: ghostPos.x, y: ghostPos.y, tilt: ghostTilt, life: 0.24))
+      }
     }
-    halves = halves.compactMap { half in
-      let life = half.life - dt
-      guard life > 0 else { return nil }
-      return SplitHalf(
-        variant: half.variant,
-        x: half.x + half.vx * dt,
-        y: half.y + half.vy * dt,
-        vx: half.vx,
-        vy: half.vy + 1.45 * dt,
-        rotation: half.rotation + half.spin * dt,
-        spin: half.spin,
-        life: life
+    if screen == .playing, !showedFirstBombTip, leaderboard.totalSliced < 15,
+      let bomb = engine.items.first(where: { $0.kind == .bomb })
+    {
+      showedFirstBombTip = true
+      callouts.append(
+        FloatingCallout(
+          text: "FLICK FAST AT BOMBS TO PARRY!",
+          x: min(0.75, max(0.25, bomb.position.x)),
+          y: max(0.22, bomb.position.y - 0.10),
+          r: 105,
+          g: 250,
+          b: 255,
+          life: 2.0,
+          large: false
+        )
       )
     }
-    splatters = splatters.compactMap { decal in
-      let life = decal.life - dt
-      guard life > 0 else { return nil }
-      return SplatterDecal(
-        x: decal.x,
-        y: decal.y,
-        radius: decal.radius,
-        r: decal.r,
-        g: decal.g,
-        b: decal.b,
-        drops: decal.drops,
-        life: life
-      )
+
+    for i in stride(from: trails.count - 1, through: 0, by: -1) {
+      trails[i].life -= dt
+      if trails[i].life <= 0 { trails.remove(at: i) }
     }
-    callouts = callouts.compactMap { c in
-      let life = c.life - dt
-      guard life > 0 else { return nil }
-      return FloatingCallout(
-        text: c.text,
-        x: c.x,
-        y: c.y - dt * 0.08,
-        r: c.r,
-        g: c.g,
-        b: c.b,
-        life: life,
-        large: c.large
-      )
+    for i in stride(from: halves.count - 1, through: 0, by: -1) {
+      halves[i].life -= dt
+      if halves[i].life <= 0 {
+        halves.remove(at: i)
+        continue
+      }
+      halves[i].x += halves[i].vx * dt
+      halves[i].y += halves[i].vy * dt
+      halves[i].vy += 1.45 * dt
+      halves[i].rotation += halves[i].spin * dt
+    }
+    for i in stride(from: splatters.count - 1, through: 0, by: -1) {
+      splatters[i].life -= dt
+      if splatters[i].life <= 0 { splatters.remove(at: i) }
+    }
+    for i in stride(from: callouts.count - 1, through: 0, by: -1) {
+      callouts[i].life -= dt
+      if callouts[i].life <= 0 {
+        callouts.remove(at: i)
+        continue
+      }
+      callouts[i].y -= dt * 0.08
+    }
+    for i in stride(from: ghostEchoes.count - 1, through: 0, by: -1) {
+      ghostEchoes[i].life -= dt
+      if ghostEchoes[i].life <= 0 { ghostEchoes.remove(at: i) }
+    }
+    for i in stride(from: cutFlashes.count - 1, through: 0, by: -1) {
+      cutFlashes[i].life -= dt
+      if cutFlashes[i].life <= 0 { cutFlashes.remove(at: i) }
     }
   }
 
@@ -1556,22 +1623,28 @@ private final class FruitNinjaLinuxApp {
         centerTex = sweetTextures.count >= 3 ? sweetTextures[2] : sweetTextures.last
       }
 
-      SDL_SetRenderDrawColor(renderer, 16, 11, 28, hovered ? 238 : 205)
-      fillCircle(renderer: renderer, cx: cx, cy: cy, radius: radius)
-      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 210)
-      drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius, thickness: sc(5))
-      SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 95)
-      drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius - sc(12), thickness: 2)
-
-      // Orbiting rune pips around ring.
-      let orbitR = Double(radius + sc(5))
       let dir = idx.isMultiple(of: 2) ? 1.0 : -1.0
-      for p in 0..<8 {
-        let ang = animationClock * 0.9 * dir + Double(p) * (.pi / 4.0)
-        let px = cx + Int32(cos(ang) * orbitR)
-        let py = cy + Int32(sin(ang) * orbitR)
-        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 225)
-        fillCircle(renderer: renderer, cx: px, cy: py, radius: sc(3))
+      if let ringTex = modeRingTex {
+        SDL_SetTextureColorMod(ringTex.pointer, accent.0, accent.1, accent.2)
+        SDL_SetTextureAlphaMod(ringTex.pointer, hovered ? 255 : 228)
+        drawFit(
+          ringTex,
+          centerX: cx,
+          centerY: cy,
+          maxWidth: r.w,
+          maxHeight: r.h,
+          angleDeg: animationClock * 8.0 * dir,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(ringTex.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(ringTex.pointer, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 16, 11, 28, hovered ? 238 : 205)
+        fillCircle(renderer: renderer, cx: cx, cy: cy, radius: radius)
+        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, hovered ? 255 : 210)
+        drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius, thickness: sc(5))
+        SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 95)
+        drawCircleOutline(renderer: renderer, cx: cx, cy: cy, radius: radius - sc(12), thickness: 2)
       }
 
       if let icon = centerTex {
@@ -1728,7 +1801,7 @@ private final class FruitNinjaLinuxApp {
       )
     }
     drawText(
-      "TOTAL SLICED: \(leaderboard.totalSliced) • PARRIES: \(leaderboard.totalParries) • ESC OR CLICK OUTSIDE TO CLOSE",
+      "\(leaderboard.nextUnlockSummary()) • ESC OR CLICK OUTSIDE TO CLOSE",
       font: fontSmall,
       x: modal.card.x + modal.card.w / 2,
       y: modal.card.y + modal.card.h - sc(24),
@@ -1912,6 +1985,20 @@ private final class FruitNinjaLinuxApp {
             }
             SDL_RenderFillRect(renderer, &pip)
           }
+          // Boss Finisher directional slash guide during 0.35x slow-mo.
+          if engine.bossFinisherRemaining > 0 && item.hitPoints == 1 {
+            let guideLen = maxDim / 2 + sc(16)
+            SDL_SetRenderDrawColor(renderer, 85, 255, 175, 240)
+            for off in Int32(-2)...Int32(2) {
+              SDL_RenderDrawLine(
+                renderer,
+                cx - guideLen,
+                cy + guideLen / 2 + off,
+                cx + guideLen,
+                cy - guideLen / 2 + off
+              )
+            }
+          }
         }
       case .bomb:
         let pulse = Int32(sin(animationClock * 10.0) * 5.0)
@@ -1981,17 +2068,33 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
-    // Flying split halves (aspect-fit).
+    // Flying split halves & parried bombs (aspect-fit).
     for half in halves {
       let alpha = UInt8(min(255, max(0, Int(half.life / 0.95 * 255))))
       let maxDim = Int32(0.115 * minDim)
-      if !pieceTextures.isEmpty {
+      let hx = Int32(half.x * w) + shakeX
+      let hy = Int32(half.y * h) + shakeY
+      if half.variant == -1, let bomb = bombTex {
+        SDL_SetTextureColorMod(bomb.pointer, 110, 245, 255)
+        SDL_SetTextureAlphaMod(bomb.pointer, alpha)
+        drawFit(
+          bomb,
+          centerX: hx,
+          centerY: hy,
+          maxWidth: maxDim,
+          maxHeight: maxDim,
+          angleDeg: half.rotation * 180.0 / .pi,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(bomb.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(bomb.pointer, 255)
+      } else if !pieceTextures.isEmpty {
         let tex = pieceTextures[half.variant % pieceTextures.count]
         SDL_SetTextureAlphaMod(tex.pointer, alpha)
         drawFit(
           tex,
-          centerX: Int32(half.x * w) + shakeX,
-          centerY: Int32(half.y * h) + shakeY,
+          centerX: hx,
+          centerY: hy,
           maxWidth: maxDim,
           maxHeight: maxDim,
           angleDeg: half.rotation * 180.0 / .pi,
@@ -2001,10 +2104,42 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
+    // Crisp cut-seam flashes along slice angle.
+    for flash in cutFlashes {
+      let alpha = UInt8(min(255, max(0, Int(flash.life / 0.16 * 255))))
+      let fx = Int32(flash.x * w) + shakeX
+      let fy = Int32(flash.y * h) + shakeY
+      let len = 0.085 * minDim
+      let dx = Int32((cos(flash.angle) * len).rounded())
+      let dy = Int32((sin(flash.angle) * len).rounded())
+      SDL_SetRenderDrawColor(renderer, 165, 255, 215, alpha)
+      SDL_RenderDrawLine(renderer, fx - dx, fy - dy, fx + dx, fy + dy)
+    }
+
+    // Soul Harvest ghost afterimages.
+    let gSize = Int32(0.115 * minDim)
+    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
+      for echo in ghostEchoes {
+        let eAlpha = UInt8(min(130, max(0, Int(echo.life / 0.24 * 130))))
+        SDL_SetTextureColorMod(phantom.pointer, 95, 255, 185)
+        SDL_SetTextureAlphaMod(phantom.pointer, eAlpha)
+        drawFit(
+          phantom,
+          centerX: Int32(echo.x * w) + shakeX,
+          centerY: Int32(echo.y * h) + shakeY,
+          maxWidth: gSize,
+          maxHeight: gSize,
+          angleDeg: echo.tilt,
+          renderer: renderer
+        )
+        SDL_SetTextureColorMod(phantom.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(phantom.pointer, 255)
+      }
+    }
+
     // Ghost hero holding the Emerald Ectoplasm Blade in hand (blinks after taking a hit).
     let gx = Int32(ghostPos.x * w) + shakeX
     let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
-    let gSize = Int32(0.115 * minDim)
     let hurting = engine.ghostHitCooldown > 0
     if hurting {
       SDL_SetRenderDrawColor(renderer, 255, 75, 75, 95)
@@ -2566,9 +2701,19 @@ private final class FruitNinjaLinuxApp {
       reasonText,
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + sc(272),
+      y: leftRect.y + sc(268),
       color: SDL_Color(r: 255, g: 158, b: 140, a: 240),
       centered: true,
+      renderer: renderer
+    )
+    drawText(
+      leaderboard.missionProgressLine(),
+      font: fontSmall,
+      x: windowWidth / 2,
+      y: layout.play.y - sc(26),
+      color: SDL_Color(r: 120, g: 242, b: 205, a: 235),
+      centered: true,
+      scaleMultiplier: 0.78,
       renderer: renderer
     )
 
