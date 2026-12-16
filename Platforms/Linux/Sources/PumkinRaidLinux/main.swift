@@ -289,12 +289,19 @@ private final class FruitNinjaLinuxApp {
   private var explodeSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var dingSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var screamSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var fuseSFX: UnsafeMutablePointer<Mix_Chunk>?
+  private var fuseChannel: Int32 = -1
   private var sliceChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
   private var comboChimeChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
   private var comboPitchBuffers: [UnsafeMutablePointer<UInt8>] = []
   private var audioReady = false
   private var isMuted = false
   private var whooshCooldown = 0.0
+  private var gameController: OpaquePointer?
+  private var padAxisX = 0.0
+  private var padAxisY = 0.0
+  private var padSlashing = false
+  private var padCursor = Vector2(x: 0.5, y: 0.65)
   private var runParries = 0
   private var runBestBlitz = 0
   private var lastCountdownSecond = -1
@@ -399,7 +406,9 @@ private final class FruitNinjaLinuxApp {
   }
 
   func run() -> Int32 {
-    guard SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS) == 0 else {
+    guard
+      SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) == 0
+    else {
       logError("SDL_Init failed: \(String(cString: SDL_GetError()))")
       return 1
     }
@@ -416,8 +425,13 @@ private final class FruitNinjaLinuxApp {
       Mix_AllocateChannels(24)
     }
     defer {
+      if let gameController { SDL_GameControllerClose(gameController) }
       freeAudio()
       if audioReady { Mix_CloseAudio() }
+    }
+    for i in 0..<SDL_NumJoysticks() where SDL_IsGameController(i) == SDL_TRUE {
+      gameController = SDL_GameControllerOpen(i)
+      if gameController != nil { break }
     }
 
     let flags = SDL_WINDOW_SHOWN.rawValue | SDL_WINDOW_RESIZABLE.rawValue
@@ -467,6 +481,8 @@ private final class FruitNinjaLinuxApp {
       animationClock += dt
 
       pollEvents()
+      updateGamepadInput(dt: dt)
+      updateBombFuseAndMusicVolume()
 
       if whooshCooldown > 0 {
         whooshCooldown = max(0, whooshCooldown - dt)
@@ -604,7 +620,32 @@ private final class FruitNinjaLinuxApp {
       screamSFX = Mix_LoadWAV(audioDir + "/female_scream.wav")
       comboChimeChunks = buildPitchChunks(from: dingSFX, semitones: [0, 2, 4, 7, 12])
       sliceChunks = buildPitchChunks(from: sliceSFX, semitones: [-1.1, 0, 1.1])
+      fuseSFX = buildFuseSizzleChunk()
     }
+  }
+
+  private func buildFuseSizzleChunk() -> UnsafeMutablePointer<Mix_Chunk>? {
+    let frames = 20_000
+    let bytes = frames * 4
+    let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: bytes)
+    let dst = UnsafeMutableRawPointer(buf).bindMemory(to: Int16.self, capacity: frames * 2)
+    var rng = SwiftCore.SeededRandomNumberGenerator(seed: 0xF05E)
+    var prev = 0.0
+    for i in 0..<frames {
+      let white = (rng.nextDouble() * 2.0 - 1.0)
+      let hp = white - prev * 0.82
+      prev = white
+      let sample = Int16(max(-32_767, min(32_767, Int(hp * 1_650.0))))
+      dst[i * 2] = sample
+      dst[i * 2 + 1] = sample
+    }
+    guard let chunk = Mix_QuickLoad_RAW(buf, UInt32(bytes)) else {
+      buf.deallocate()
+      return nil
+    }
+    comboPitchBuffers.append(buf)
+    Mix_VolumeChunk(chunk, 42)
+    return chunk
   }
 
   private func buildPitchChunks(
@@ -688,6 +729,7 @@ private final class FruitNinjaLinuxApp {
     [sliceSFX, whooshSFX, explodeSFX, dingSFX, screamSFX].compactMap { $0 }.forEach {
       Mix_FreeChunk($0)
     }
+    if let fuseSFX { Mix_FreeChunk(fuseSFX) }
     for chunk in comboChimeChunks { Mix_FreeChunk(chunk) }
     for chunk in sliceChunks { Mix_FreeChunk(chunk) }
     for buf in comboPitchBuffers { buf.deallocate() }
@@ -762,6 +804,59 @@ private final class FruitNinjaLinuxApp {
     ghostTilt += (desiredTilt - ghostTilt) * min(1.0, dt * 12.0)
   }
 
+  private func updateGamepadInput(dt: Double) {
+    let mag = hypot(padAxisX, padAxisY)
+    guard mag > 0.16 else { return }
+    let speed = 1.35
+    let next = Vector2(
+      x: min(0.98, max(0.02, padCursor.x + padAxisX * speed * dt)),
+      y: min(0.96, max(0.04, padCursor.y + padAxisY * speed * dt))
+    )
+    let prev = padCursor
+    padCursor = next
+    mouseX = Int32(next.x * Double(windowWidth))
+    mouseY = Int32(next.y * Double(windowHeight))
+    if !isPaused { ghostTarget = next }
+    guard padSlashing else { return }
+    let dx = next.x - prev.x
+    let dy = next.y - prev.y
+    let dist = hypot(dx, dy)
+    if dist >= 0.0065 {
+      let freshFlick = ectoplasmSlashGlow < 0.35 || dist >= 0.032
+      ectoplasmSlashAngle = atan2(dy, dx)
+      ectoplasmSlashGlow = 1.0
+      trails.append(
+        TrailSegment(from: prev, to: next, life: 0.20, width: min(3.2, max(1.0, dist * 46.0)))
+      )
+      if screen == .menu, !showHowToPlay, !showDojoModal {
+        checkMenuSlice(from: prev, to: next)
+      } else if screen == .playing, !isPaused {
+        handleEvents(engine.slice(from: prev, to: next, isFreshFlick: freshFlick))
+      }
+    }
+  }
+
+  private func updateBombFuseAndMusicVolume() {
+    guard audioReady else { return }
+    let hasBomb =
+      screen == .playing && !isPaused && !isMuted
+      && engine.items.contains(where: { $0.kind == .bomb })
+    if hasBomb {
+      if fuseChannel < 0, let fuseSFX {
+        fuseChannel = Mix_PlayChannel(-1, fuseSFX, -1)
+      }
+    } else if fuseChannel >= 0 {
+      Mix_HaltChannel(fuseChannel)
+      fuseChannel = -1
+    }
+    if !isMuted {
+      let highEnergy =
+        screen == .playing && !isPaused
+        && (engine.powerState.isFrenzy || engine.soulFeverRemaining > 0)
+      Mix_VolumeMusic(isPaused ? 24 : (highEnergy ? 98 : 72))
+    }
+  }
+
   private func pollEvents() {
     var event = SDL_Event()
     while SDL_PollEvent(&event) != 0 {
@@ -780,6 +875,32 @@ private final class FruitNinjaLinuxApp {
         }
       case SDL_KEYDOWN:
         handleKey(event.key.keysym.sym)
+      case SDL_CONTROLLERDEVICEADDED:
+        if gameController == nil {
+          gameController = SDL_GameControllerOpen(event.cdevice.which)
+        }
+      case SDL_CONTROLLERAXISMOTION:
+        let axis = SDL_GameControllerAxis(Int32(event.caxis.axis))
+        let val = Double(event.caxis.value) / 32_767.0
+        if axis == SDL_CONTROLLER_AXIS_LEFTX {
+          padAxisX = abs(val) > 0.15 ? val : 0.0
+        } else if axis == SDL_CONTROLLER_AXIS_LEFTY {
+          padAxisY = abs(val) > 0.15 ? val : 0.0
+        } else if axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT {
+          padSlashing = val > 0.25
+        }
+      case SDL_CONTROLLERBUTTONDOWN:
+        let btn = SDL_GameControllerButton(Int32(event.cbutton.button))
+        if btn == SDL_CONTROLLER_BUTTON_A || btn == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER {
+          padSlashing = true
+        } else if btn == SDL_CONTROLLER_BUTTON_START && screen == .playing {
+          setPaused(!isPaused)
+        }
+      case SDL_CONTROLLERBUTTONUP:
+        let btn = SDL_GameControllerButton(Int32(event.cbutton.button))
+        if btn == SDL_CONTROLLER_BUTTON_A || btn == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER {
+          padSlashing = false
+        }
       case SDL_MOUSEBUTTONDOWN:
         if event.button.button == UInt8(SDL_BUTTON_LEFT) {
           let x = event.button.x
