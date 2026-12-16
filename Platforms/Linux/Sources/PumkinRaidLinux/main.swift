@@ -90,6 +90,8 @@ private final class FruitNinjaLinuxApp {
   private var primaryButtonTex: ManagedTexture?
   private var secondaryButtonTex: ManagedTexture?
   private var phantomTex: ManagedTexture?
+  private var bombTex: ManagedTexture?
+  private var powerOrbTex: ManagedTexture?
   private var pumpkinTextures: [ManagedTexture] = []
   private var sweetTextures: [ManagedTexture] = []
   private var pieceTextures: [ManagedTexture] = []
@@ -233,35 +235,59 @@ private final class FruitNinjaLinuxApp {
 
   private func loadAssets(renderer: OpaquePointer) {
     let imgDir = resourcesPath + "/Images"
+    let hdDir = imgDir + "/HD"
     backgroundTex =
-      loadTexture(imgDir + "/Adaptive/background-wide.jpg", renderer: renderer)
-      ?? loadTexture(imgDir + "/Adaptive/background-tablet.jpg", renderer: renderer)
+      loadTexture(hdDir + "/background-wide-hd.jpg", renderer: renderer)
+      ?? loadTexture(imgDir + "/Adaptive/background-wide.jpg", renderer: renderer)
       ?? loadTexture(imgDir + "/background.png", renderer: renderer)
     splashTex =
-      loadTexture(imgDir + "/Adaptive/splash-backdrop-tablet.png", renderer: renderer)
-      ?? loadTexture(imgDir + "/Adaptive/splashscreen-tablet.jpg", renderer: renderer)
+      loadTexture(hdDir + "/splash-wide-hd.jpg", renderer: renderer)
+      ?? loadTexture(imgDir + "/Adaptive/splash-backdrop-tablet.png", renderer: renderer)
       ?? loadTexture(imgDir + "/splashscreen.png", renderer: renderer)
     gameOverBackdropTex =
-      loadTexture(imgDir + "/Adaptive/gameover-backdrop-tablet.png", renderer: renderer)
-      ?? loadTexture(imgDir + "/Adaptive/gameover-tablet.jpg", renderer: renderer)
+      loadTexture(hdDir + "/gameover-wide-hd.jpg", renderer: renderer)
+      ?? loadTexture(imgDir + "/Adaptive/gameover-backdrop-tablet.png", renderer: renderer)
       ?? backgroundTex
-    gameOverBannerTex = loadTexture(imgDir + "/gameover.png", renderer: renderer)
+    gameOverBannerTex =
+      loadTexture(imgDir + "/gameovertext1.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/gameover.png", renderer: renderer)
     panelTex = loadTexture(imgDir + "/leaderboard-panel.png", renderer: renderer)
     primaryButtonTex = loadTexture(imgDir + "/raid-primary-button-v2.png", renderer: renderer)
     secondaryButtonTex = loadTexture(imgDir + "/raid-secondary-button-v2.png", renderer: renderer)
-    phantomTex = loadTexture(imgDir + "/phantom.png", renderer: renderer)
+    phantomTex =
+      loadTexture(hdDir + "/phantom-hd.png", renderer: renderer)
+      ?? loadTexture(imgDir + "/phantom.png", renderer: renderer)
+    bombTex = loadTexture(hdDir + "/bomb-hd.png", renderer: renderer)
+    powerOrbTex = loadTexture(hdDir + "/power-orb-hd.png", renderer: renderer)
 
-    for i in 1...3 {
-      if let tex = loadTexture(imgDir + "/pumpkin\(i).png", renderer: renderer) {
-        pumpkinTextures.append(tex)
-      }
-      if let tex = loadTexture(imgDir + "/sweet\(i).png", renderer: renderer) {
-        sweetTextures.append(tex)
+    if let hdPumpkin = loadTexture(hdDir + "/pumpkin-hd.png", renderer: renderer) {
+      pumpkinTextures.append(hdPumpkin)
+    } else {
+      for i in 1...3 {
+        if let tex = loadTexture(imgDir + "/pumpkin\(i).png", renderer: renderer) {
+          pumpkinTextures.append(tex)
+        }
       }
     }
-    for i in 1...2 {
-      if let tex = loadTexture(imgDir + "/pumpkin_piece\(i).png", renderer: renderer) {
-        pieceTextures.append(tex)
+    if let hdOrb = powerOrbTex {
+      sweetTextures.append(hdOrb)
+    } else {
+      for i in 1...3 {
+        if let tex = loadTexture(imgDir + "/sweet\(i).png", renderer: renderer) {
+          sweetTextures.append(tex)
+        }
+      }
+    }
+    if let leftHalf = loadTexture(hdDir + "/pumpkin-half-left-hd.png", renderer: renderer),
+      let rightHalf = loadTexture(hdDir + "/pumpkin-half-right-hd.png", renderer: renderer)
+    {
+      pieceTextures.append(leftHalf)
+      pieceTextures.append(rightHalf)
+    } else {
+      for i in 1...2 {
+        if let tex = loadTexture(imgDir + "/pumpkin_piece\(i).png", renderer: renderer) {
+          pieceTextures.append(tex)
+        }
       }
     }
 
@@ -297,7 +323,7 @@ private final class FruitNinjaLinuxApp {
   private func freeTexturesAndFonts() {
     let singles: [ManagedTexture?] = [
       backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex,
-      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex,
+      panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, bombTex, powerOrbTex,
     ]
     var seen = Set<OpaquePointer>()
     for case let tex? in singles where seen.insert(tex.pointer).inserted {
@@ -840,7 +866,9 @@ private final class FruitNinjaLinuxApp {
         let pulse = Int32(sin(animationClock * 10.0) * 5.0)
         SDL_SetRenderDrawColor(renderer, 205, 45, 240, 88)
         fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 8 + pulse)
-        if let tex = pumpkinTextures.first {
+        if let bomb = bombTex {
+          drawFit(bomb, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
+        } else if let tex = pumpkinTextures.first {
           SDL_SetTextureColorMod(tex.pointer, 155, 42, 210)
           drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
           SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
@@ -866,7 +894,7 @@ private final class FruitNinjaLinuxApp {
     // Flying split halves (aspect-fit).
     for half in halves {
       let alpha = UInt8(min(255, max(0, Int(half.life / 0.95 * 255))))
-      let maxDim = Int32(0.095 * minDim)
+      let maxDim = Int32(0.115 * minDim)
       if !pieceTextures.isEmpty {
         let tex = pieceTextures[half.variant % pieceTextures.count]
         SDL_SetTextureAlphaMod(tex.pointer, alpha)
