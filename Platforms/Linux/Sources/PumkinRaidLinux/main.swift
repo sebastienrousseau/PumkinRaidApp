@@ -390,11 +390,11 @@ private final class FruitNinjaLinuxApp {
 
     let fontDir = resourcesPath + "/Fonts"
     fontLarge =
-      TTF_OpenFont(fontDir + "/Creepsville.ttf", 58)
-      ?? TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 50)
-    fontScoreLarge = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 54)
-    fontMedium = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 28)
-    fontSmall = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 19)
+      TTF_OpenFont(fontDir + "/Creepsville.ttf", 96)
+      ?? TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 88)
+    fontScoreLarge = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 88)
+    fontMedium = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 46)
+    fontSmall = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 32)
 
     if audioReady {
       let audioDir = resourcesPath + "/Audio"
@@ -546,13 +546,21 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func uiScale() -> Double {
+    min(2.2, max(0.85, min(Double(windowWidth) / 1120.0, Double(windowHeight) / 760.0)))
+  }
+
+  private func sc(_ value: Int32) -> Int32 {
+    Int32((Double(value) * uiScale()).rounded())
+  }
+
   private func menuButtons() -> [ButtonRect] {
-    let btnW = min(310, max(200, (windowWidth - 120) / 3))
-    let btnH: Int32 = 128
-    let gap: Int32 = 24
+    let btnW = min(sc(310), max(sc(200), (windowWidth - sc(120)) / 3))
+    let btnH = sc(128)
+    let gap = sc(24)
     let totalW = btnW * 3 + gap * 2
     let startX = (windowWidth - totalW) / 2
-    let y = windowHeight / 2 + 52
+    let y = windowHeight / 2 + sc(52)
     return [
       ButtonRect(
         mode: .classic,
@@ -582,21 +590,22 @@ private final class FruitNinjaLinuxApp {
     play: SDL_Rect,
     modes: SDL_Rect
   ) {
-    let totalPanelW = min(960, windowWidth - 48)
-    let panelGap: Int32 = 24
+    let totalPanelW = min(sc(960), windowWidth - sc(48))
+    let panelGap = sc(24)
     let leftW = (totalPanelW - panelGap) * 44 / 100
     let rightW = totalPanelW - panelGap - leftW
-    let colH: Int32 = 300
-    let bannerY = max(68, windowHeight / 2 - 232)
-    let panelTop = bannerY + 86
+    let colH = sc(312)
+    let blockH = sc(96) + colH + sc(26) + sc(68)
+    let bannerY = max(sc(64), (windowHeight - blockH) / 2 + sc(44))
+    let panelTop = bannerY + sc(86)
     let leftX = (windowWidth - totalPanelW) / 2
     let rightX = leftX + leftW + panelGap
     let leftRect = SDL_Rect(x: leftX, y: panelTop, w: leftW, h: colH)
     let rightRect = SDL_Rect(x: rightX, y: panelTop, w: rightW, h: colH)
-    let btnW: Int32 = 236
-    let btnH: Int32 = 66
-    let btnGap: Int32 = 28
-    let btnY = panelTop + colH + 26
+    let btnW = sc(240)
+    let btnH = sc(68)
+    let btnGap = sc(28)
+    let btnY = panelTop + colH + sc(26)
     let play = SDL_Rect(x: windowWidth / 2 - btnW - btnGap / 2, y: btnY, w: btnW, h: btnH)
     let modes = SDL_Rect(x: windowWidth / 2 + btnGap / 2, y: btnY, w: btnW, h: btnH)
     return (bannerY, leftRect, rightRect, play, modes)
@@ -926,9 +935,9 @@ private final class FruitNinjaLinuxApp {
       drawFit(
         phantom,
         centerX: windowWidth / 2,
-        centerY: windowHeight / 2 - 175 + bob,
-        maxWidth: 138,
-        maxHeight: 138,
+        centerY: windowHeight / 2 - sc(175) + bob,
+        maxWidth: sc(138),
+        maxHeight: sc(138),
         angleDeg: sin(animationClock * 1.4) * 5.0,
         renderer: renderer
       )
@@ -938,7 +947,7 @@ private final class FruitNinjaLinuxApp {
       "PUMKIN RAID",
       font: fontLarge,
       x: windowWidth / 2,
-      y: windowHeight / 2 - 86,
+      y: windowHeight / 2 - sc(86),
       color: SDL_Color(r: 255, g: 170, b: 45, a: 255),
       centered: true,
       renderer: renderer
@@ -947,7 +956,7 @@ private final class FruitNinjaLinuxApp {
       "Slice with your ghost blade. Dodge cursed bombs. Chase 3X combos.",
       font: fontSmall,
       x: windowWidth / 2,
-      y: windowHeight / 2 - 16,
+      y: windowHeight / 2 - sc(16),
       color: SDL_Color(r: 235, g: 242, b: 255, a: 235),
       centered: true,
       renderer: renderer
@@ -980,7 +989,7 @@ private final class FruitNinjaLinuxApp {
         button.title,
         font: fontMedium,
         x: r.x + r.w / 2,
-        y: r.y + 16,
+        y: r.y + sc(16),
         color: SDL_Color(r: 255, g: 242, b: 210, a: 255),
         centered: true,
         renderer: renderer
@@ -989,7 +998,7 @@ private final class FruitNinjaLinuxApp {
         button.subtitle,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + 58,
+        y: r.y + sc(58),
         color: SDL_Color(r: 198, g: 226, b: 255, a: 240),
         centered: true,
         renderer: renderer
@@ -999,7 +1008,7 @@ private final class FruitNinjaLinuxApp {
         "BEST: \(best)",
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + 92,
+        y: r.y + sc(92),
         color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
         centered: true,
         renderer: renderer
@@ -1344,17 +1353,6 @@ private final class FruitNinjaLinuxApp {
 
     let layout = gameOverLayout()
     let bannerY = layout.bannerY
-    if let over = gameOverBannerTex {
-      drawFit(
-        over,
-        centerX: windowWidth / 2,
-        centerY: bannerY,
-        maxWidth: min(740, windowWidth - 40),
-        maxHeight: 122,
-        angleDeg: 0,
-        renderer: renderer
-      )
-    }
     let headerText: String
     switch engine.endReason {
     case .bomb: headerText = "BOMB DETONATED!"
@@ -1362,17 +1360,44 @@ private final class FruitNinjaLinuxApp {
     case .timeUp: headerText = "TIME UP!"
     case .threeDrops, nil: headerText = "GAME OVER"
     }
+    let measuredTitle = measureText(headerText, font: fontLarge)
+    let cartoucheW = min(windowWidth - sc(32), max(sc(520), measuredTitle.w + sc(110)))
+    let cartoucheH = max(sc(78), measuredTitle.h + sc(32))
+    var cartouche = SDL_Rect(
+      x: windowWidth / 2 - cartoucheW / 2,
+      y: bannerY - cartoucheH / 2,
+      w: cartoucheW,
+      h: cartoucheH
+    )
+    SDL_SetRenderDrawColor(renderer, 20, 12, 26, 240)
+    SDL_RenderFillRect(renderer, &cartouche)
+    SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 240)
+    SDL_RenderDrawRect(renderer, &cartouche)
+    var innerCartouche = SDL_Rect(
+      x: cartouche.x + 3,
+      y: cartouche.y + 3,
+      w: cartouche.w - 6,
+      h: cartouche.h - 6
+    )
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 40)
+    SDL_RenderDrawRect(renderer, &innerCartouche)
     drawText(
       headerText,
       font: fontLarge,
       x: windowWidth / 2,
-      y: bannerY - 28,
+      y: bannerY,
       color: SDL_Color(r: 255, g: 224, b: 145, a: 255),
       centered: true,
+      vCentered: true,
       renderer: renderer
     )
     if lastRunIsNewBest {
-      var seal = SDL_Rect(x: windowWidth / 2 - 115, y: bannerY + 40, w: 230, h: 28)
+      var seal = SDL_Rect(
+        x: windowWidth / 2 - sc(115),
+        y: bannerY + cartoucheH / 2 + sc(6),
+        w: sc(230),
+        h: sc(28)
+      )
       SDL_SetRenderDrawColor(renderer, 185, 118, 12, 235)
       SDL_RenderFillRect(renderer, &seal)
       SDL_SetRenderDrawColor(renderer, 255, 235, 110, 255)
@@ -1381,9 +1406,10 @@ private final class FruitNinjaLinuxApp {
         "NEW HIGH SCORE!",
         font: fontSmall,
         x: windowWidth / 2,
-        y: bannerY + 44,
+        y: seal.y + seal.h / 2,
         color: SDL_Color(r: 255, g: 248, b: 205, a: 255),
         centered: true,
+        vCentered: true,
         renderer: renderer
       )
     }
@@ -1393,9 +1419,10 @@ private final class FruitNinjaLinuxApp {
     let panelTop = leftRect.y
     let colH = leftRect.h
     let leftX = leftRect.x
+    let hdrH = sc(44)
 
-    drawDojoCard(leftRect, headerHeight: 42, accent: accent, renderer: renderer)
-    drawDojoCard(rightRect, headerHeight: 42, accent: accent, renderer: renderer)
+    drawDojoCard(leftRect, headerHeight: hdrH, accent: accent, renderer: renderer)
+    drawDojoCard(rightRect, headerHeight: hdrH, accent: accent, renderer: renderer)
 
     // Left Card: Final Score, Mode, Dojo Rank bar, Sliced & Combo stats.
     let modeLabel = LeaderboardStore.key(for: engine.mode).uppercased()
@@ -1403,16 +1430,17 @@ private final class FruitNinjaLinuxApp {
       "\(modeLabel) MODE",
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 11,
+      y: leftRect.y + hdrH / 2,
       color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
       centered: true,
+      vCentered: true,
       renderer: renderer
     )
     drawText(
       "\(engine.score)",
       font: fontScoreLarge ?? fontMedium,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 54,
+      y: leftRect.y + sc(54),
       color: SDL_Color(r: 255, g: 235, b: 138, a: 255),
       centered: true,
       renderer: renderer
@@ -1421,7 +1449,7 @@ private final class FruitNinjaLinuxApp {
       "FINAL SCORE",
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 116,
+      y: leftRect.y + sc(116),
       color: SDL_Color(r: 185, g: 205, b: 235, a: 215),
       centered: true,
       renderer: renderer
@@ -1433,17 +1461,17 @@ private final class FruitNinjaLinuxApp {
       rank.title,
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 144,
+      y: leftRect.y + sc(146),
       color: SDL_Color(r: 255, g: 210, b: 95, a: 255),
       centered: true,
       renderer: renderer
     )
-    let barW = leftRect.w - 48
-    var barTrack = SDL_Rect(x: leftRect.x + 24, y: leftRect.y + 172, w: barW, h: 10)
+    let barW = leftRect.w - sc(48)
+    var barTrack = SDL_Rect(x: leftRect.x + sc(24), y: leftRect.y + sc(176), w: barW, h: sc(10))
     SDL_SetRenderDrawColor(renderer, 42, 32, 58, 255)
     SDL_RenderFillRect(renderer, &barTrack)
     let pct = min(1.0, max(0.06, Double(engine.score) / Double(max(1, rank.nextTarget))))
-    var barFill = SDL_Rect(x: barTrack.x, y: barTrack.y, w: Int32(Double(barW) * pct), h: 10)
+    var barFill = SDL_Rect(x: barTrack.x, y: barTrack.y, w: Int32(Double(barW) * pct), h: barTrack.h)
     SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 245)
     SDL_RenderFillRect(renderer, &barFill)
 
@@ -1451,8 +1479,8 @@ private final class FruitNinjaLinuxApp {
     drawText(
       "SLICED",
       font: fontSmall,
-      x: leftRect.x + 24,
-      y: leftRect.y + 198,
+      x: leftRect.x + sc(24),
+      y: leftRect.y + sc(204),
       color: SDL_Color(r: 175, g: 192, b: 220, a: 225),
       centered: false,
       renderer: renderer
@@ -1460,8 +1488,8 @@ private final class FruitNinjaLinuxApp {
     drawText(
       "\(engine.slicedCount)",
       font: fontSmall,
-      x: leftRect.x + leftRect.w - 44,
-      y: leftRect.y + 198,
+      x: leftRect.x + leftRect.w - sc(44),
+      y: leftRect.y + sc(204),
       color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
       centered: true,
       renderer: renderer
@@ -1469,8 +1497,8 @@ private final class FruitNinjaLinuxApp {
     drawText(
       "BEST COMBO",
       font: fontSmall,
-      x: leftRect.x + 24,
-      y: leftRect.y + 228,
+      x: leftRect.x + sc(24),
+      y: leftRect.y + sc(236),
       color: SDL_Color(r: 175, g: 192, b: 220, a: 225),
       centered: false,
       renderer: renderer
@@ -1478,8 +1506,8 @@ private final class FruitNinjaLinuxApp {
     drawText(
       "\(engine.bestCombo)X",
       font: fontSmall,
-      x: leftRect.x + leftRect.w - 44,
-      y: leftRect.y + 228,
+      x: leftRect.x + leftRect.w - sc(44),
+      y: leftRect.y + sc(236),
       color: SDL_Color(r: 255, g: 222, b: 95, a: 255),
       centered: true,
       renderer: renderer
@@ -1497,7 +1525,7 @@ private final class FruitNinjaLinuxApp {
       reasonText,
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 258,
+      y: leftRect.y + sc(272),
       color: SDL_Color(r: 255, g: 158, b: 140, a: 240),
       centered: true,
       renderer: renderer
@@ -1508,12 +1536,13 @@ private final class FruitNinjaLinuxApp {
       "DOJO LEADERBOARD",
       font: fontSmall,
       x: rightRect.x + rightRect.w / 2,
-      y: rightRect.y + 11,
+      y: rightRect.y + hdrH / 2,
       color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
       centered: true,
+      vCentered: true,
       renderer: renderer
     )
-    let colRankX = rightRect.x + 44
+    let colRankX = rightRect.x + sc(44)
     let colScoreX = rightRect.x + rightRect.w * 36 / 100
     let colSlicedX = rightRect.x + rightRect.w * 64 / 100
     let colComboX = rightRect.x + rightRect.w * 86 / 100
@@ -1521,7 +1550,7 @@ private final class FruitNinjaLinuxApp {
       "RANK",
       font: fontSmall,
       x: colRankX,
-      y: rightRect.y + 52,
+      y: rightRect.y + sc(54),
       color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
       centered: true,
       renderer: renderer
@@ -1530,7 +1559,7 @@ private final class FruitNinjaLinuxApp {
       "SCORE",
       font: fontSmall,
       x: colScoreX,
-      y: rightRect.y + 52,
+      y: rightRect.y + sc(54),
       color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
       centered: true,
       renderer: renderer
@@ -1539,7 +1568,7 @@ private final class FruitNinjaLinuxApp {
       "SLICED",
       font: fontSmall,
       x: colSlicedX,
-      y: rightRect.y + 52,
+      y: rightRect.y + sc(54),
       color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
       centered: true,
       renderer: renderer
@@ -1548,7 +1577,7 @@ private final class FruitNinjaLinuxApp {
       "COMBO",
       font: fontSmall,
       x: colComboX,
-      y: rightRect.y + 52,
+      y: rightRect.y + sc(54),
       color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
       centered: true,
       renderer: renderer
@@ -1557,7 +1586,8 @@ private final class FruitNinjaLinuxApp {
     let entries = leaderboard.entries(for: engine.mode)
     var highlightedCurrent = false
     for idx in 0..<5 {
-      let rowTop = rightRect.y + 82 + Int32(idx) * 39
+      let rowTop = rightRect.y + sc(86) + Int32(idx) * sc(41)
+      let rowH = sc(35)
       let isCurrent =
         idx < entries.count
         && !highlightedCurrent
@@ -1566,7 +1596,7 @@ private final class FruitNinjaLinuxApp {
         && entries[idx].combo == engine.bestCombo
       if isCurrent { highlightedCurrent = true }
 
-      var rowRect = SDL_Rect(x: rightRect.x + 12, y: rowTop, w: rightRect.w - 24, h: 34)
+      var rowRect = SDL_Rect(x: rightRect.x + sc(12), y: rowTop, w: rightRect.w - sc(24), h: rowH)
       if isCurrent {
         SDL_SetRenderDrawColor(renderer, 165, 112, 18, 120)
         SDL_RenderFillRect(renderer, &rowRect)
@@ -1586,16 +1616,17 @@ private final class FruitNinjaLinuxApp {
       default: medalColor = (72, 82, 112)
       }
       SDL_SetRenderDrawColor(renderer, medalColor.0, medalColor.1, medalColor.2, 235)
-      fillCircle(renderer: renderer, cx: rightRect.x + 42, cy: rowTop + 17, radius: 13)
+      fillCircle(renderer: renderer, cx: colRankX, cy: rowTop + rowH / 2, radius: sc(13))
       drawText(
         "\(idx + 1)",
         font: fontSmall,
-        x: rightRect.x + 42,
-        y: rowTop + 7,
+        x: colRankX,
+        y: rowTop + rowH / 2,
         color: idx < 3
           ? SDL_Color(r: 25, g: 18, b: 10, a: 255)
           : SDL_Color(r: 235, g: 242, b: 255, a: 255),
         centered: true,
+        vCentered: true,
         renderer: renderer
       )
 
@@ -1609,27 +1640,30 @@ private final class FruitNinjaLinuxApp {
           "\(entry.score)",
           font: fontSmall,
           x: colScoreX,
-          y: rowTop + 7,
+          y: rowTop + rowH / 2,
           color: textCol,
           centered: true,
+          vCentered: true,
           renderer: renderer
         )
         drawText(
           "\(entry.sliced)",
           font: fontSmall,
           x: colSlicedX,
-          y: rowTop + 7,
+          y: rowTop + rowH / 2,
           color: textCol,
           centered: true,
+          vCentered: true,
           renderer: renderer
         )
         drawText(
           "\(entry.combo)X",
           font: fontSmall,
           x: colComboX,
-          y: rowTop + 7,
+          y: rowTop + rowH / 2,
           color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
           centered: true,
+          vCentered: true,
           renderer: renderer
         )
       } else {
@@ -1638,9 +1672,10 @@ private final class FruitNinjaLinuxApp {
             "—",
             font: fontSmall,
             x: dashX,
-            y: rowTop + 7,
+            y: rowTop + rowH / 2,
             color: SDL_Color(r: 120, g: 132, b: 158, a: 170),
             centered: true,
+            vCentered: true,
             renderer: renderer
           )
         }
@@ -1652,16 +1687,16 @@ private final class FruitNinjaLinuxApp {
       let bob = Int32(sin(animationClock * 2.4) * 8.0)
       drawFit(
         phantom,
-        centerX: max(64, leftX - 68),
+        centerX: max(sc(72), leftX - sc(72)),
         centerY: panelTop + colH / 2 + bob,
-        maxWidth: 104,
-        maxHeight: 104,
+        maxWidth: sc(116),
+        maxHeight: sc(116),
         angleDeg: sin(animationClock * 1.5) * 6.0,
         renderer: renderer
       )
     }
 
-    let rects = gameOverButtonRects()
+    let rects = layout
     let playHover = contains(rects.play, x: mouseX, y: mouseY)
     if let primary = primaryButtonTex {
       let mod: UInt8 = playHover ? 255 : 230
@@ -1685,9 +1720,10 @@ private final class FruitNinjaLinuxApp {
       "PLAY AGAIN",
       font: fontSmall,
       x: rects.play.x + rects.play.w / 2,
-      y: rects.play.y + 23,
+      y: rects.play.y + rects.play.h / 2,
       color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
       centered: true,
+      vCentered: true,
       renderer: renderer
     )
 
@@ -1714,9 +1750,10 @@ private final class FruitNinjaLinuxApp {
       "MAIN MENU",
       font: fontSmall,
       x: rects.modes.x + rects.modes.w / 2,
-      y: rects.modes.y + 23,
+      y: rects.modes.y + rects.modes.h / 2,
       color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
       centered: true,
+      vCentered: true,
       renderer: renderer
     )
   }
@@ -1775,6 +1812,18 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func measureText(_ text: String, font: OpaquePointer?) -> (w: Int32, h: Int32) {
+    guard let font, !text.isEmpty else { return (0, 0) }
+    var rawW: Int32 = 0
+    var rawH: Int32 = 0
+    TTF_SizeUTF8(font, text, &rawW, &rawH)
+    let scale = uiScale() / 1.75
+    return (
+      max(1, Int32((Double(rawW) * scale).rounded())),
+      max(1, Int32((Double(rawH) * scale).rounded()))
+    )
+  }
+
   private func drawText(
     _ text: String,
     font: OpaquePointer?,
@@ -1782,6 +1831,7 @@ private final class FruitNinjaLinuxApp {
     y: Int32,
     color: SDL_Color,
     centered: Bool,
+    vCentered: Bool = false,
     renderer: OpaquePointer
   ) {
     guard let font, !text.isEmpty,
@@ -1790,9 +1840,15 @@ private final class FruitNinjaLinuxApp {
     defer { SDL_FreeSurface(surface) }
     guard let texture = SDL_CreateTextureFromSurface(renderer, surface) else { return }
     defer { SDL_DestroyTexture(texture) }
-    let w = surface.pointee.w
-    let h = surface.pointee.h
-    var dst = SDL_Rect(x: centered ? x - w / 2 : x, y: y, w: w, h: h)
+    let scale = uiScale() / 1.75
+    let w = max(1, Int32((Double(surface.pointee.w) * scale).rounded()))
+    let h = max(1, Int32((Double(surface.pointee.h) * scale).rounded()))
+    var dst = SDL_Rect(
+      x: centered ? x - w / 2 : x,
+      y: vCentered ? y - h / 2 : y,
+      w: w,
+      h: h
+    )
     SDL_RenderCopy(renderer, texture, nil, &dst)
   }
 
