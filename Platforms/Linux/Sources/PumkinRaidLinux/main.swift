@@ -1152,32 +1152,32 @@ private final class FruitNinjaLinuxApp {
     SDL_SetRenderDrawColor(renderer, 10, 6, 20, 145)
     SDL_RenderFillRect(renderer, &shade)
 
-    // Floating Ghost hero condensing Hardened Ectoplasm Blade above title.
+    // Floating Ghost hero holding the Emerald Ectoplasm Blade in hand above title.
     let buttons = menuButtons()
     let heroY = max(sc(76), (buttons.first?.rect.y ?? windowHeight / 2) - sc(258))
-    if let ecto = ectoplasmBladeTex {
-      drawFit(
-        ecto,
-        centerX: windowWidth / 2 + sc(54),
-        centerY: heroY - sc(8),
-        maxWidth: sc(108),
-        maxHeight: sc(108),
-        angleDeg: -14 + sin(animationClock * 3.0) * 8.0,
-        renderer: renderer
-      )
-    }
+    let heroBob = Int32(sin(animationClock * 2.6) * 8.0)
+    let heroTilt = sin(animationClock * 1.4) * 5.0
+    let heroSize = sc(124)
     if let phantom = phantomTex {
-      let bob = Int32(sin(animationClock * 2.6) * 8.0)
       drawFit(
         phantom,
         centerX: windowWidth / 2,
-        centerY: heroY + bob,
-        maxWidth: sc(124),
-        maxHeight: sc(124),
-        angleDeg: sin(animationClock * 1.4) * 5.0,
+        centerY: heroY + heroBob,
+        maxWidth: heroSize,
+        maxHeight: heroSize,
+        angleDeg: heroTilt,
         renderer: renderer
       )
     }
+    drawSwordInGhostHand(
+      gx: windowWidth / 2,
+      gy: heroY + heroBob,
+      gSize: heroSize,
+      ghostTiltDeg: heroTilt,
+      swingDeg: sin(animationClock * 2.2) * 8.0,
+      alpha: 255,
+      renderer: renderer
+    )
 
     drawText(
       "PUMKIN RAID",
@@ -1541,7 +1541,7 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
-    // Ghost hero condensing Hardened Ectoplasm Soul-Blade (blinks after taking a hit).
+    // Ghost hero holding the Emerald Ectoplasm Blade in hand (blinks after taking a hit).
     let gx = Int32(ghostPos.x * w) + shakeX
     let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
     let gSize = Int32(0.115 * minDim)
@@ -1550,26 +1550,9 @@ private final class FruitNinjaLinuxApp {
       SDL_SetRenderDrawColor(renderer, 255, 75, 75, 95)
       fillCircle(renderer: renderer, cx: gx, cy: gy, radius: gSize / 2)
     }
-    if let ecto = ectoplasmBladeTex {
-      let bladeScale = (pointerDown || ectoplasmSlashGlow > 0.1) ? 1.18 : 0.88
-      let bladeAlpha = UInt8((pointerDown || ectoplasmSlashGlow > 0.1) ? 255 : 145)
-      let bx = gx + Int32(cos(ectoplasmSlashAngle) * Double(gSize) * 0.42)
-      let by = gy + Int32(sin(ectoplasmSlashAngle) * Double(gSize) * 0.42)
-      SDL_SetTextureAlphaMod(ecto.pointer, bladeAlpha)
-      drawFit(
-        ecto,
-        centerX: bx,
-        centerY: by,
-        maxWidth: Int32(Double(gSize) * bladeScale),
-        maxHeight: Int32(Double(gSize) * bladeScale),
-        angleDeg: ectoplasmSlashAngle * 180.0 / .pi + 45.0,
-        renderer: renderer
-      )
-      SDL_SetTextureAlphaMod(ecto.pointer, 255)
-    }
+    let blinkAlpha: UInt8 =
+      hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
     if let phantom = phantomTex {
-      let blinkAlpha: UInt8 =
-        hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
       SDL_SetTextureAlphaMod(phantom.pointer, blinkAlpha)
       drawFit(
         phantom,
@@ -1582,6 +1565,16 @@ private final class FruitNinjaLinuxApp {
       )
       SDL_SetTextureAlphaMod(phantom.pointer, 255)
     }
+    let swordSwing = sin(ectoplasmSlashAngle) * (ectoplasmSlashGlow * 36.0)
+    drawSwordInGhostHand(
+      gx: gx,
+      gy: gy,
+      gSize: gSize,
+      ghostTiltDeg: ghostTilt,
+      swingDeg: swordSwing,
+      alpha: blinkAlpha,
+      renderer: renderer
+    )
     if damageFlashRemaining > 0 {
       var flash = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
       let alpha = UInt8(min(140, Int(damageFlashRemaining / 0.35 * 140)))
@@ -2292,6 +2285,40 @@ private final class FruitNinjaLinuxApp {
     } else {
       SDL_RenderCopyEx(renderer, tex.pointer, nil, &dst, angleDeg, nil, SDL_FLIP_NONE)
     }
+  }
+
+  /// Renders the Ectoplasm Sword pivoted around its grip inside the Ghost's outstretched hand.
+  private func drawSwordInGhostHand(
+    gx: Int32,
+    gy: Int32,
+    gSize: Int32,
+    ghostTiltDeg: Double,
+    swingDeg: Double,
+    alpha: UInt8,
+    renderer: OpaquePointer
+  ) {
+    guard let ecto = ectoplasmBladeTex else { return }
+    let rad = ghostTiltDeg * .pi / 180.0
+    let dx0 = Double(gSize) * 0.37
+    let dy0 = Double(gSize) * -0.14
+    let handX = gx + Int32((dx0 * cos(rad) - dy0 * sin(rad)).rounded())
+    let handY = gy + Int32((dx0 * sin(rad) + dy0 * cos(rad)).rounded())
+    let swordSize = max(16, Int32((Double(gSize) * 1.15).rounded()))
+    let pivotX = Int32((Double(swordSize) * 0.26).rounded())
+    let pivotY = Int32((Double(swordSize) * 0.74).rounded())
+    var dst = SDL_Rect(x: handX - pivotX, y: handY - pivotY, w: swordSize, h: swordSize)
+    var pivot = SDL_Point(x: pivotX, y: pivotY)
+    SDL_SetTextureAlphaMod(ecto.pointer, alpha)
+    SDL_RenderCopyEx(
+      renderer,
+      ecto.pointer,
+      nil,
+      &dst,
+      ghostTiltDeg * 1.25 + swingDeg,
+      &pivot,
+      SDL_FLIP_NONE
+    )
+    SDL_SetTextureAlphaMod(ecto.pointer, 255)
   }
 
   private func fillCircle(renderer: OpaquePointer, cx: Int32, cy: Int32, radius: Int32) {
