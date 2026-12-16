@@ -171,6 +171,7 @@ private final class FruitNinjaLinuxApp {
   private var hitStopRemaining = 0.0
   private var shakeRemaining = 0.0
   private var shakeIntensity = 0.0
+  private var damageFlashRemaining = 0.0
   private var leaderboard = LeaderboardStore()
   private var lastRunIsNewBest = false
 
@@ -303,7 +304,7 @@ private final class FruitNinjaLinuxApp {
         if hitStopRemaining > 0 {
           hitStopRemaining = max(0, hitStopRemaining - dt)
         } else {
-          let events = engine.step(deltaTime: dt)
+          let events = engine.step(deltaTime: dt, ghostPosition: ghostPos)
           handleEvents(events)
         }
       }
@@ -311,6 +312,9 @@ private final class FruitNinjaLinuxApp {
       updateGhost(dt: dt)
       if shakeRemaining > 0 {
         shakeRemaining = max(0, shakeRemaining - dt)
+      }
+      if damageFlashRemaining > 0 {
+        damageFlashRemaining = max(0, damageFlashRemaining - dt)
       }
       updateEffects(dt: dt)
       render(renderer: renderer)
@@ -706,6 +710,30 @@ private final class FruitNinjaLinuxApp {
             large: false
           )
         )
+      case .ghostHit(let id, let kind, let remainingLives, let pos):
+        damageFlashRemaining = 0.35
+        if kind == .bomb {
+          playSFX(explodeSFX)
+          triggerShake(intensity: 12, duration: 0.32)
+          splatters.append(makeSplatter(at: pos, seed: id, r: 220, g: 55, b: 95))
+        } else {
+          playSFX(screamSFX)
+          triggerShake(intensity: 8, duration: 0.25)
+          splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 125, b: 35))
+        }
+        let msg = engine.mode == .classic ? "OUCH! \(remainingLives) LEFT" : "HIT! -10"
+        callouts.append(
+          FloatingCallout(
+            text: msg,
+            x: pos.x,
+            y: max(0.18, pos.y - 0.05),
+            r: 255,
+            g: 75,
+            b: 75,
+            life: 0.95,
+            large: true
+          )
+        )
       case .gameOver:
         lastRunIsNewBest = recordCurrentScore()
         playSFX(screamSFX)
@@ -1097,13 +1125,21 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
-    // Ghost blade-wielding hero (smoothly follows cursor, purely visual).
+    // Ghost hero (follows cursor; blinks during brief invulnerability after taking a hit).
     let gx = Int32(ghostPos.x * w) + shakeX
     let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
     let gSize = Int32(0.115 * minDim)
-    SDL_SetRenderDrawColor(renderer, 125, 232, 255, pointerDown ? 78 : 42)
+    let hurting = engine.ghostHitCooldown > 0
+    if hurting {
+      SDL_SetRenderDrawColor(renderer, 255, 75, 75, 95)
+    } else {
+      SDL_SetRenderDrawColor(renderer, 125, 232, 255, pointerDown ? 78 : 42)
+    }
     fillCircle(renderer: renderer, cx: gx, cy: gy, radius: gSize / 2)
     if let phantom = phantomTex {
+      let blinkAlpha: UInt8 =
+        hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
+      SDL_SetTextureAlphaMod(phantom.pointer, blinkAlpha)
       drawFit(
         phantom,
         centerX: gx,
@@ -1113,6 +1149,13 @@ private final class FruitNinjaLinuxApp {
         angleDeg: ghostTilt,
         renderer: renderer
       )
+      SDL_SetTextureAlphaMod(phantom.pointer, 255)
+    }
+    if damageFlashRemaining > 0 {
+      var flash = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+      let alpha = UInt8(min(140, Int(damageFlashRemaining / 0.35 * 140)))
+      SDL_SetRenderDrawColor(renderer, 220, 28, 36, alpha)
+      SDL_RenderFillRect(renderer, &flash)
     }
 
     // Glowing multi-layer tapered blade trail.
@@ -1219,23 +1262,70 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func drawDojoCard(
+    _ rect: SDL_Rect,
+    headerHeight: Int32,
+    accent: (UInt8, UInt8, UInt8),
+    renderer: OpaquePointer
+  ) {
+    var shadow = SDL_Rect(x: rect.x + 6, y: rect.y + 8, w: rect.w, h: rect.h)
+    SDL_SetRenderDrawColor(renderer, 4, 2, 10, 145)
+    SDL_RenderFillRect(renderer, &shadow)
+
+    var bg = rect
+    SDL_SetRenderDrawColor(renderer, 20, 14, 30, 242)
+    SDL_RenderFillRect(renderer, &bg)
+
+    var header = SDL_Rect(x: rect.x, y: rect.y, w: rect.w, h: headerHeight)
+    SDL_SetRenderDrawColor(renderer, 34, 24, 52, 255)
+    SDL_RenderFillRect(renderer, &header)
+
+    var divider = SDL_Rect(x: rect.x + 12, y: rect.y + headerHeight, w: rect.w - 24, h: 2)
+    SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 210)
+    SDL_RenderFillRect(renderer, &divider)
+
+    var outer = rect
+    SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 235)
+    SDL_RenderDrawRect(renderer, &outer)
+    var inner = SDL_Rect(x: rect.x + 3, y: rect.y + 3, w: rect.w - 6, h: rect.h - 6)
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 36)
+    SDL_RenderDrawRect(renderer, &inner)
+  }
+
+  private func dojoRank(for score: Int) -> (title: String, nextTarget: Int) {
+    switch score {
+    case ..<100: return ("DOJO NOVICE", 100)
+    case 100..<250: return ("APPRENTICE BLADE", 250)
+    case 250..<500: return ("SHADOW SLICER", 500)
+    case 500..<900: return ("PUMPKIN MASTER", 900)
+    default: return ("GRAND SENSEI", max(1_200, score))
+    }
+  }
+
   private func renderGameOver(renderer: OpaquePointer) {
     let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
     if let bg = gameOverBackdropTex {
       drawCover(bg, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
     }
     var shade = full
-    SDL_SetRenderDrawColor(renderer, 10, 6, 18, 165)
+    SDL_SetRenderDrawColor(renderer, 8, 5, 16, 175)
     SDL_RenderFillRect(renderer, &shade)
 
-    let bannerY = windowHeight / 2 - 208
+    let accent: (UInt8, UInt8, UInt8)
+    switch engine.mode {
+    case .classic: accent = (255, 178, 58)
+    case .zen: accent = (85, 228, 158)
+    case .arcade: accent = (82, 216, 255)
+    }
+
+    let bannerY = max(56, windowHeight / 2 - 224)
     if let over = gameOverBannerTex {
       drawFit(
         over,
         centerX: windowWidth / 2,
         centerY: bannerY,
-        maxWidth: min(520, windowWidth - 60),
-        maxHeight: 112,
+        maxWidth: min(540, windowWidth - 60),
+        maxHeight: 108,
         angleDeg: 0,
         renderer: renderer
       )
@@ -1243,6 +1333,7 @@ private final class FruitNinjaLinuxApp {
     let headerText: String
     switch engine.endReason {
     case .bomb: headerText = "BOMB DETONATED!"
+    case .ghostHit: headerText = "GHOST KNOCKED OUT!"
     case .timeUp: headerText = "TIME UP!"
     case .threeDrops, nil: headerText = "GAME OVER"
     }
@@ -1251,51 +1342,50 @@ private final class FruitNinjaLinuxApp {
       font: fontLarge,
       x: windowWidth / 2,
       y: bannerY - 26,
-      color: SDL_Color(r: 255, g: 222, b: 145, a: 255),
+      color: SDL_Color(r: 255, g: 224, b: 145, a: 255),
       centered: true,
       renderer: renderer
     )
     if lastRunIsNewBest {
+      var seal = SDL_Rect(x: windowWidth / 2 - 115, y: bannerY + 38, w: 230, h: 28)
+      SDL_SetRenderDrawColor(renderer, 185, 118, 12, 235)
+      SDL_RenderFillRect(renderer, &seal)
+      SDL_SetRenderDrawColor(renderer, 255, 235, 110, 255)
+      SDL_RenderDrawRect(renderer, &seal)
       drawText(
-        "NEW BEST SCORE!",
+        "NEW HIGH SCORE!",
         font: fontSmall,
         x: windowWidth / 2,
-        y: bannerY + 46,
-        color: SDL_Color(r: 255, g: 225, b: 65, a: 255),
+        y: bannerY + 42,
+        color: SDL_Color(r: 255, g: 248, b: 205, a: 255),
         centered: true,
         renderer: renderer
       )
     }
 
-    // Two-column Fruit Ninja Game Over layout: Run Summary + Top-5 Mode Leaderboard.
-    let totalPanelW = min(840, windowWidth - 64)
+    // Fruit Ninja Dojo Scoreboard layout: Run Summary card + Ranked Leaderboard scroll.
+    let totalPanelW = min(920, windowWidth - 48)
     let panelGap: Int32 = 24
-    let colW = (totalPanelW - panelGap) / 2
-    let colH: Int32 = 248
-    let panelTop = windowHeight / 2 - 118
+    let leftW = (totalPanelW - panelGap) * 44 / 100
+    let rightW = totalPanelW - panelGap - leftW
+    let colH: Int32 = 290
+    let panelTop = max(bannerY + 76, windowHeight / 2 - 142)
     let leftX = (windowWidth - totalPanelW) / 2
-    let rightX = leftX + colW + panelGap
-    let leftRect = SDL_Rect(x: leftX, y: panelTop, w: colW, h: colH)
-    let rightRect = SDL_Rect(x: rightX, y: panelTop, w: colW, h: colH)
+    let rightX = leftX + leftW + panelGap
+    let leftRect = SDL_Rect(x: leftX, y: panelTop, w: leftW, h: colH)
+    let rightRect = SDL_Rect(x: rightX, y: panelTop, w: rightW, h: colH)
 
-    for var rect in [leftRect, rightRect] {
-      if let panel = panelTex {
-        SDL_SetTextureAlphaMod(panel.pointer, 240)
-        drawCover(panel, into: rect, offsetX: 0, offsetY: 0, renderer: renderer)
-        SDL_SetTextureAlphaMod(panel.pointer, 255)
-      } else {
-        SDL_SetRenderDrawColor(renderer, 22, 16, 36, 235)
-        SDL_RenderFillRect(renderer, &rect)
-      }
-    }
+    drawDojoCard(leftRect, headerHeight: 42, accent: accent, renderer: renderer)
+    drawDojoCard(rightRect, headerHeight: 42, accent: accent, renderer: renderer)
 
+    // Left Card: Final Score, Mode, Dojo Rank bar, Sliced & Combo stats.
     let modeLabel = LeaderboardStore.key(for: engine.mode).uppercased()
     drawText(
-      "RUN SUMMARY • \(modeLabel)",
+      "\(modeLabel) MODE",
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 20,
-      color: SDL_Color(r: 255, g: 196, b: 105, a: 255),
+      y: leftRect.y + 11,
+      color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
       centered: true,
       renderer: renderer
     )
@@ -1303,8 +1393,8 @@ private final class FruitNinjaLinuxApp {
       "\(engine.score)",
       font: fontLarge,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 56,
-      color: SDL_Color(r: 255, g: 235, b: 145, a: 255),
+      y: leftRect.y + 54,
+      color: SDL_Color(r: 255, g: 235, b: 138, a: 255),
       centered: true,
       renderer: renderer
     )
@@ -1312,88 +1402,248 @@ private final class FruitNinjaLinuxApp {
       "FINAL SCORE",
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 114,
-      color: SDL_Color(r: 190, g: 215, b: 245, a: 220),
+      y: leftRect.y + 112,
+      color: SDL_Color(r: 185, g: 205, b: 235, a: 215),
+      centered: true,
+      renderer: renderer
+    )
+
+    // Dojo Rank & XP progress bar.
+    let rank = dojoRank(for: engine.score)
+    drawText(
+      rank.title,
+      font: fontSmall,
+      x: leftRect.x + leftRect.w / 2,
+      y: leftRect.y + 144,
+      color: SDL_Color(r: 255, g: 210, b: 95, a: 255),
+      centered: true,
+      renderer: renderer
+    )
+    let barW = leftRect.w - 48
+    var barTrack = SDL_Rect(x: leftRect.x + 24, y: leftRect.y + 172, w: barW, h: 10)
+    SDL_SetRenderDrawColor(renderer, 42, 32, 58, 255)
+    SDL_RenderFillRect(renderer, &barTrack)
+    let pct = min(1.0, max(0.06, Double(engine.score) / Double(max(1, rank.nextTarget))))
+    var barFill = SDL_Rect(x: barTrack.x, y: barTrack.y, w: Int32(Double(barW) * pct), h: 10)
+    SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 245)
+    SDL_RenderFillRect(renderer, &barFill)
+
+    // Clean key-value stat rows.
+    drawText(
+      "SLICED",
+      font: fontSmall,
+      x: leftRect.x + 24,
+      y: leftRect.y + 198,
+      color: SDL_Color(r: 175, g: 192, b: 220, a: 225),
+      centered: false,
+      renderer: renderer
+    )
+    drawText(
+      "\(engine.slicedCount)",
+      font: fontSmall,
+      x: leftRect.x + leftRect.w - 44,
+      y: leftRect.y + 198,
+      color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
       centered: true,
       renderer: renderer
     )
     drawText(
-      "Sliced: \(engine.slicedCount)   •   Best Combo: \(engine.bestCombo)X",
+      "BEST COMBO",
       font: fontSmall,
-      x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 160,
-      color: SDL_Color(r: 235, g: 245, b: 255, a: 255),
+      x: leftRect.x + 24,
+      y: leftRect.y + 228,
+      color: SDL_Color(r: 175, g: 192, b: 220, a: 225),
+      centered: false,
+      renderer: renderer
+    )
+    drawText(
+      "\(engine.bestCombo)X",
+      font: fontSmall,
+      x: leftRect.x + leftRect.w - 44,
+      y: leftRect.y + 228,
+      color: SDL_Color(r: 255, g: 222, b: 95, a: 255),
       centered: true,
       renderer: renderer
     )
+
     let reasonText: String
     switch engine.endReason {
     case .threeDrops: reasonText = "Dropped 3 Pumpkins"
-    case .bomb: reasonText = "Hit a Cursed Bomb!"
-    case .timeUp: reasonText = "Timer Finished"
+    case .ghostHit: reasonText = "Ghost Lost All Lives!"
+    case .bomb: reasonText = "Sliced a Cursed Bomb!"
+    case .timeUp: reasonText = "Round Complete!"
     case nil: reasonText = ""
     }
     drawText(
       reasonText,
       font: fontSmall,
       x: leftRect.x + leftRect.w / 2,
-      y: leftRect.y + 200,
-      color: SDL_Color(r: 255, g: 165, b: 145, a: 235),
+      y: leftRect.y + 258,
+      color: SDL_Color(r: 255, g: 158, b: 140, a: 240),
       centered: true,
       renderer: renderer
     )
 
+    // Right Card: Fruit Ninja Dojo Top-5 Leaderboard with Rank Medals & Columns.
     drawText(
-      "TOP 5 • \(modeLabel)",
+      "DOJO LEADERBOARD",
       font: fontSmall,
       x: rightRect.x + rightRect.w / 2,
-      y: rightRect.y + 20,
-      color: SDL_Color(r: 255, g: 196, b: 105, a: 255),
+      y: rightRect.y + 11,
+      color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
       centered: true,
       renderer: renderer
     )
+    let colScoreX = rightRect.x + 128
+    let colSlicedX = rightRect.x + rightRect.w - 135
+    let colComboX = rightRect.x + rightRect.w - 52
+    drawText(
+      "RANK",
+      font: fontSmall,
+      x: rightRect.x + 42,
+      y: rightRect.y + 52,
+      color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
+      centered: true,
+      renderer: renderer
+    )
+    drawText(
+      "SCORE",
+      font: fontSmall,
+      x: colScoreX,
+      y: rightRect.y + 52,
+      color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
+      centered: true,
+      renderer: renderer
+    )
+    drawText(
+      "SLICED",
+      font: fontSmall,
+      x: colSlicedX,
+      y: rightRect.y + 52,
+      color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
+      centered: true,
+      renderer: renderer
+    )
+    drawText(
+      "COMBO",
+      font: fontSmall,
+      x: colComboX,
+      y: rightRect.y + 52,
+      color: SDL_Color(r: 145, g: 162, b: 195, a: 210),
+      centered: true,
+      renderer: renderer
+    )
+
     let entries = leaderboard.entries(for: engine.mode)
     var highlightedCurrent = false
     for idx in 0..<5 {
-      let rowY = rightRect.y + 56 + Int32(idx) * 34
+      let rowTop = rightRect.y + 82 + Int32(idx) * 39
+      let isCurrent =
+        idx < entries.count
+        && !highlightedCurrent
+        && entries[idx].score == engine.score
+        && entries[idx].sliced == engine.slicedCount
+        && entries[idx].combo == engine.bestCombo
+      if isCurrent { highlightedCurrent = true }
+
+      var rowRect = SDL_Rect(x: rightRect.x + 12, y: rowTop, w: rightRect.w - 24, h: 34)
+      if isCurrent {
+        SDL_SetRenderDrawColor(renderer, 165, 112, 18, 120)
+        SDL_RenderFillRect(renderer, &rowRect)
+        SDL_SetRenderDrawColor(renderer, 255, 215, 75, 220)
+        SDL_RenderDrawRect(renderer, &rowRect)
+      } else if idx.isMultiple(of: 2) {
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 14)
+        SDL_RenderFillRect(renderer, &rowRect)
+      }
+
+      // Rank Medal Badge (#1 Gold, #2 Silver, #3 Bronze, #4/#5 Slate).
+      let medalColor: (UInt8, UInt8, UInt8)
+      switch idx {
+      case 0: medalColor = (255, 205, 55)
+      case 1: medalColor = (205, 218, 232)
+      case 2: medalColor = (212, 132, 72)
+      default: medalColor = (72, 82, 112)
+      }
+      SDL_SetRenderDrawColor(renderer, medalColor.0, medalColor.1, medalColor.2, 235)
+      fillCircle(renderer: renderer, cx: rightRect.x + 42, cy: rowTop + 17, radius: 13)
+      drawText(
+        "\(idx + 1)",
+        font: fontSmall,
+        x: rightRect.x + 42,
+        y: rowTop + 7,
+        color: idx < 3
+          ? SDL_Color(r: 25, g: 18, b: 10, a: 255)
+          : SDL_Color(r: 235, g: 242, b: 255, a: 255),
+        centered: true,
+        renderer: renderer
+      )
+
       if idx < entries.count {
         let entry = entries[idx]
-        let isCurrent =
-          !highlightedCurrent
-          && entry.score == engine.score
-          && entry.sliced == engine.slicedCount
-          && entry.combo == engine.bestCombo
-        if isCurrent { highlightedCurrent = true }
-        let rowColor =
+        let textCol =
           isCurrent
-          ? SDL_Color(r: 255, g: 225, b: 75, a: 255)
-          : SDL_Color(r: 228, g: 238, b: 255, a: 235)
+          ? SDL_Color(r: 255, g: 235, b: 105, a: 255)
+          : SDL_Color(r: 238, g: 245, b: 255, a: 245)
         drawText(
-          "#\(idx + 1)   \(entry.score) pts   •   \(entry.combo)X",
+          "\(entry.score)",
           font: fontSmall,
-          x: rightRect.x + rightRect.w / 2,
-          y: rowY,
-          color: rowColor,
+          x: colScoreX,
+          y: rowTop + 7,
+          color: textCol,
+          centered: true,
+          renderer: renderer
+        )
+        drawText(
+          "\(entry.sliced)",
+          font: fontSmall,
+          x: colSlicedX,
+          y: rowTop + 7,
+          color: textCol,
+          centered: true,
+          renderer: renderer
+        )
+        drawText(
+          "\(entry.combo)X",
+          font: fontSmall,
+          x: colComboX,
+          y: rowTop + 7,
+          color: SDL_Color(r: accent.0, g: accent.1, b: accent.2, a: 255),
           centered: true,
           renderer: renderer
         )
       } else {
         drawText(
-          "#\(idx + 1)   —",
+          "—",
           font: fontSmall,
-          x: rightRect.x + rightRect.w / 2,
-          y: rowY,
-          color: SDL_Color(r: 130, g: 140, b: 165, a: 180),
+          x: colScoreX,
+          y: rowTop + 7,
+          color: SDL_Color(r: 120, g: 132, b: 158, a: 170),
           centered: true,
           renderer: renderer
         )
       }
     }
 
+    // Authentic Ghost hero reaction beside scoreboard on wide screens.
+    if windowWidth >= 1_040, let phantom = phantomTex {
+      let bob = Int32(sin(animationClock * 2.4) * 8.0)
+      drawFit(
+        phantom,
+        centerX: max(64, leftX - 68),
+        centerY: panelTop + colH / 2 + bob,
+        maxWidth: 104,
+        maxHeight: 104,
+        angleDeg: sin(animationClock * 1.5) * 6.0,
+        renderer: renderer
+      )
+    }
+
     let rects = gameOverButtonRects()
     let playHover = contains(rects.play, x: mouseX, y: mouseY)
     if let primary = primaryButtonTex {
-      SDL_SetTextureColorMod(primary.pointer, playHover ? 255 : 235, playHover ? 255 : 235, playHover ? 255 : 235)
+      let mod: UInt8 = playHover ? 255 : 230
+      SDL_SetTextureColorMod(primary.pointer, mod, mod, mod)
       drawFit(
         primary,
         centerX: rects.play.x + rects.play.w / 2,
@@ -1421,7 +1671,8 @@ private final class FruitNinjaLinuxApp {
 
     let modesHover = contains(rects.modes, x: mouseX, y: mouseY)
     if let secondary = secondaryButtonTex {
-      SDL_SetTextureColorMod(secondary.pointer, modesHover ? 255 : 230, modesHover ? 255 : 230, modesHover ? 255 : 230)
+      let mod: UInt8 = modesHover ? 255 : 225
+      SDL_SetTextureColorMod(secondary.pointer, mod, mod, mod)
       drawFit(
         secondary,
         centerX: rects.modes.x + rects.modes.w / 2,
