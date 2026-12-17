@@ -151,9 +151,7 @@ private struct LeaderboardStore: Codable {
   }
 
   func isDojoUnlocked(_ index: Int) -> Bool {
-    let thresholds = [0, 40, 120, 200]
-    guard index >= 0 && index < thresholds.count else { return false }
-    return totalSliced >= thresholds[index]
+    index >= 0 && index < 4
   }
 
   var currentBlade: BladeStyle {
@@ -278,6 +276,19 @@ private final class FruitNinjaLinuxApp {
   private var themeMansionTex: ManagedTexture?
   private var themeSnowmanTex: ManagedTexture?
   private var themeDucklingTex: ManagedTexture?
+  private var winterHeroTex: ManagedTexture?
+  private var winterTargetTex: ManagedTexture?
+  private var winterHalfLeftTex: ManagedTexture?
+  private var winterHalfRightTex: ManagedTexture?
+  private var winterHazardTex: ManagedTexture?
+  private var winterPowerTex: ManagedTexture?
+  private var duckHeroTex: ManagedTexture?
+  private var duckTargetTex: ManagedTexture?
+  private var duckHalfLeftTex: ManagedTexture?
+  private var duckHalfRightTex: ManagedTexture?
+  private var duckHazardTex: ManagedTexture?
+  private var duckPower1Tex: ManagedTexture?
+  private var duckPower2Tex: ManagedTexture?
   private var panelTex: ManagedTexture?
   private var primaryButtonTex: ManagedTexture?
   private var secondaryButtonTex: ManagedTexture?
@@ -564,6 +575,19 @@ private final class FruitNinjaLinuxApp {
     themeMansionTex = loadTexture(hdDir + "/theme-haunted-mansion-hd.jpg", renderer: renderer)
     themeSnowmanTex = loadTexture(hdDir + "/theme-snowman-dodge-hd.jpg", renderer: renderer)
     themeDucklingTex = loadTexture(hdDir + "/theme-ugly-duckling-hd.jpg", renderer: renderer)
+    winterHeroTex = loadTexture(hdDir + "/winter-hero-hd.png", renderer: renderer)
+    winterTargetTex = loadTexture(hdDir + "/snowball-hd.png", renderer: renderer)
+    winterHalfLeftTex = loadTexture(hdDir + "/snowball-half-left-hd.png", renderer: renderer)
+    winterHalfRightTex = loadTexture(hdDir + "/snowball-half-right-hd.png", renderer: renderer)
+    winterHazardTex = loadTexture(hdDir + "/winter-hazard-hd.png", renderer: renderer)
+    winterPowerTex = loadTexture(hdDir + "/winter-power1-hd.png", renderer: renderer)
+    duckHeroTex = loadTexture(hdDir + "/duck-hero-hd.png", renderer: renderer)
+    duckTargetTex = loadTexture(hdDir + "/duck-target-hd.png", renderer: renderer)
+    duckHalfLeftTex = loadTexture(hdDir + "/duck-half-left-hd.png", renderer: renderer)
+    duckHalfRightTex = loadTexture(hdDir + "/duck-half-right-hd.png", renderer: renderer)
+    duckHazardTex = loadTexture(hdDir + "/duck-hazard-hd.png", renderer: renderer)
+    duckPower1Tex = loadTexture(hdDir + "/duck-power1-hd.png", renderer: renderer)
+    duckPower2Tex = loadTexture(hdDir + "/duck-power2-hd.png", renderer: renderer)
     panelTex =
       loadTexture(hdDir + "/panel-hd.png", renderer: renderer)
       ?? loadTexture(imgDir + "/leaderboard-panel.png", renderer: renderer)
@@ -715,6 +739,10 @@ private final class FruitNinjaLinuxApp {
     let singles: [ManagedTexture?] = [
       backgroundTex, splashTex, gameOverBackdropTex, gameOverBannerTex, sealBannerTex,
       themeMansionTex, themeSnowmanTex, themeDucklingTex,
+      winterHeroTex, winterTargetTex, winterHalfLeftTex, winterHalfRightTex,
+      winterHazardTex, winterPowerTex,
+      duckHeroTex, duckTargetTex, duckHalfLeftTex, duckHalfRightTex,
+      duckHazardTex, duckPower1Tex, duckPower2Tex,
       panelTex, primaryButtonTex, secondaryButtonTex, phantomTex, phantomWieldingTex, ghostHandTex, ectoplasmBladeTex,
       bombTex, powerOrbTex, modeRingTex,
     ]
@@ -1260,7 +1288,13 @@ private final class FruitNinjaLinuxApp {
           playSFX(sliceChunks.randomElement() ?? sliceSFX, at: pos)
           spawnSplitHalves(at: pos, cutAngle: angle)
           cutFlashes.append(CutFlash(x: pos.x, y: pos.y, angle: angle, life: 0.16))
-          splatters.append(makeSplatter(at: pos, seed: id, r: 255, g: 132, b: 28))
+          let splatCol: (UInt8, UInt8, UInt8)
+          switch leaderboard.selectedDojoIndex {
+          case 2: splatCol = (135, 225, 255)
+          case 3: splatCol = (110, 225, 95)
+          default: splatCol = (255, 132, 28)
+          }
+          splatters.append(makeSplatter(at: pos, seed: id, r: splatCol.0, g: splatCol.1, b: splatCol.2))
         }
       case .bossHit(_, let remainingHP, let pos):
         playSFX(sliceSFX, at: pos)
@@ -1592,6 +1626,57 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
+  private func themeHeroTexture() -> ManagedTexture? {
+    switch leaderboard.selectedDojoIndex {
+    case 2: return winterHeroTex
+    case 3: return duckHeroTex
+    default: return ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex
+    }
+  }
+
+  private func themeTargetTexture(variant: Int) -> ManagedTexture? {
+    switch leaderboard.selectedDojoIndex {
+    case 2: return winterTargetTex
+    case 3: return duckTargetTex
+    default: return pumpkinTextures.isEmpty ? nil : pumpkinTextures[variant % pumpkinTextures.count]
+    }
+  }
+
+  private func themeHalfTexture(_ variant: Int) -> ManagedTexture? {
+    switch leaderboard.selectedDojoIndex {
+    case 2: return variant.isMultiple(of: 2) ? winterHalfLeftTex : winterHalfRightTex
+    case 3: return variant.isMultiple(of: 2) ? duckHalfLeftTex : duckHalfRightTex
+    default: return pieceTextures.isEmpty ? nil : pieceTextures[variant % pieceTextures.count]
+    }
+  }
+
+  private func themeHazardTexture() -> ManagedTexture? {
+    switch leaderboard.selectedDojoIndex {
+    case 2: return winterHazardTex
+    case 3: return duckHazardTex
+    default: return bombTex
+    }
+  }
+
+  private func themePowerTexture(_ power: SpecialPowerKind) -> ManagedTexture? {
+    switch leaderboard.selectedDojoIndex {
+    case 2:
+      return winterPowerTex
+    case 3:
+      switch power {
+      case .freeze: return duckPower1Tex
+      case .frenzy, .doubleScore: return duckPower2Tex ?? duckPower1Tex
+      }
+    default:
+      guard !sweetTextures.isEmpty else { return nil }
+      switch power {
+      case .freeze: return sweetTextures[0 % sweetTextures.count]
+      case .doubleScore: return sweetTextures[1 % sweetTextures.count]
+      case .frenzy: return sweetTextures[2 % sweetTextures.count]
+      }
+    }
+  }
+
   private func activeThemeBackdrop(fallback: ManagedTexture?) -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
     case 1: return themeMansionTex ?? fallback
@@ -1686,16 +1771,16 @@ private final class FruitNinjaLinuxApp {
     drawButton(utils.dojo, title: "CRYPT (O)", isPrimary: false, renderer: renderer)
     drawButton(utils.help, title: "HOW TO PLAY (H)", isPrimary: false, renderer: renderer)
 
-    // Floating Ghost hero gripping the Emerald Ectoplasm Sword cleanly above title.
+    // Theme-specific hero (Ghost + Ectoplasm Sword in Halloween; Snowman in Winter; Duckling in Spring).
     let buttons = menuButtons()
     let ringTop = buttons.first?.rect.y ?? (windowHeight / 2)
     let heroSize = sc(136)
     let heroY = max(heroSize / 2 + sc(26), ringTop - sc(215))
     let heroBob = Int32(sin(animationClock * 2.6) * 8.0)
     let heroTilt = sin(animationClock * 1.4) * 5.0
-    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
+    if let hero = themeHeroTexture() {
       drawFit(
-        phantom,
+        hero,
         centerX: windowWidth / 2,
         centerY: heroY + heroBob,
         maxWidth: heroSize,
@@ -1704,18 +1789,33 @@ private final class FruitNinjaLinuxApp {
         renderer: renderer
       )
     }
-    drawSwordInGhostHand(
-      gx: windowWidth / 2,
-      gy: heroY + heroBob,
-      gSize: heroSize,
-      ghostTiltDeg: heroTilt,
-      swingDeg: sin(animationClock * 2.2) * 8.0,
-      alpha: 255,
-      renderer: renderer
-    )
+    if leaderboard.selectedDojoIndex <= 1 {
+      drawSwordInGhostHand(
+        gx: windowWidth / 2,
+        gy: heroY + heroBob,
+        gSize: heroSize,
+        ghostTiltDeg: heroTilt,
+        swingDeg: sin(animationClock * 2.2) * 8.0,
+        alpha: 255,
+        renderer: renderer
+      )
+    }
 
+    let menuTitle: String
+    let menuTagline: String
+    switch leaderboard.selectedDojoIndex {
+    case 2:
+      menuTitle = "SNOWMAN DODGE"
+      menuTagline = "Slice flying snowballs. Dodge cheeky penguins. Catch frost stars!"
+    case 3:
+      menuTitle = "UGLY DUCKLING"
+      menuTagline = "Slice spring leaves. Dodge naughty ducks. Reap meadow friends!"
+    default:
+      menuTitle = "PUMKIN RAID"
+      menuTagline = "Slice cursed pumpkins. Dodge bombs. Reap Halloween sweets!"
+    }
     drawText(
-      "PUMKIN RAID",
+      menuTitle,
       font: fontLarge,
       x: windowWidth / 2,
       y: heroY + sc(74),
@@ -1724,13 +1824,18 @@ private final class FruitNinjaLinuxApp {
       renderer: renderer
     )
     drawText(
-      "Slice cursed pumpkins. Dodge bombs. Reap Halloween sweets!",
+      menuTagline,
       font: fontSmall,
       x: windowWidth / 2,
       y: heroY + sc(130),
       color: SDL_Color(r: 225, g: 236, b: 255, a: 230),
       centered: true,
-      scaleMultiplier: 0.90,
+      scaleMultiplier: fittedScale(
+        for: menuTagline,
+        font: fontSmall,
+        maxWidth: windowWidth - sc(64),
+        preferred: 0.90
+      ),
       renderer: renderer
     )
     let promptPulse = UInt8(190 + Int(sin(animationClock * 3.6) * 55.0))
@@ -1759,13 +1864,13 @@ private final class FruitNinjaLinuxApp {
       switch button.mode {
       case .classic:
         accent = (255, 175, 65)
-        centerTex = pumpkinTextures.first
+        centerTex = themeTargetTexture(variant: 0)
       case .zen:
         accent = (85, 225, 155)
-        centerTex = sweetTextures.count >= 2 ? sweetTextures[1] : sweetTextures.first
+        centerTex = themePowerTexture(.doubleScore)
       case .arcade:
         accent = (85, 215, 255)
-        centerTex = sweetTextures.count >= 3 ? sweetTextures[2] : sweetTextures.last
+        centerTex = themePowerTexture(.frenzy)
       }
 
       let dir = idx.isMultiple(of: 2) ? 1.0 : -1.0
@@ -2118,8 +2223,7 @@ private final class FruitNinjaLinuxApp {
           SDL_SetRenderDrawColor(renderer, 255, 185, 45, 72)
           fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + sc(8) + pulse)
         }
-        if !pumpkinTextures.isEmpty {
-          let tex = pumpkinTextures[item.variant % pumpkinTextures.count]
+        if let tex = themeTargetTexture(variant: item.variant) {
           if isBoss {
             SDL_SetTextureColorMod(tex.pointer, 255, 210, 145)
           } else {
@@ -2183,12 +2287,8 @@ private final class FruitNinjaLinuxApp {
           SDL_SetRenderDrawColor(renderer, 255, 255, 255, 235)
           fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 4)
         }
-        if let bomb = bombTex {
+        if let bomb = themeHazardTexture() {
           drawFit(bomb, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
-        } else if let tex = pumpkinTextures.first {
-          SDL_SetTextureColorMod(tex.pointer, 155, 42, 210)
-          drawFit(tex, centerX: cx, centerY: cy, maxWidth: maxDim, maxHeight: maxDim, angleDeg: deg, renderer: renderer)
-          SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
         }
         // Crackling fuse sparks near top-right fuse tip.
         let fuseX = cx + Int32(Double(maxDim) * 0.24)
@@ -2202,22 +2302,17 @@ private final class FruitNinjaLinuxApp {
         }
       case .power(let power):
         let glow: (UInt8, UInt8, UInt8)
-        let sweetIdx: Int
         switch power {
         case .freeze:
           glow = (80, 228, 255)
-          sweetIdx = 0
         case .frenzy:
           glow = (255, 218, 48)
-          sweetIdx = 2
         case .doubleScore:
           glow = (85, 245, 125)
-          sweetIdx = 1
         }
         SDL_SetRenderDrawColor(renderer, glow.0, glow.1, glow.2, 80)
         fillCircle(renderer: renderer, cx: cx, cy: cy, radius: maxDim / 2 + 6)
-        if !sweetTextures.isEmpty {
-          let tex = sweetTextures[sweetIdx % sweetTextures.count]
+        if let tex = themePowerTexture(power) {
           drawFit(
             tex,
             centerX: cx,
@@ -2249,7 +2344,7 @@ private final class FruitNinjaLinuxApp {
       let maxDim = Int32(0.115 * minDim)
       let hx = Int32(half.x * w) + shakeX
       let hy = Int32(half.y * h) + shakeY
-      if half.variant == -1, let bomb = bombTex {
+      if half.variant == -1, let bomb = themeHazardTexture() {
         SDL_SetTextureColorMod(bomb.pointer, 110, 245, 255)
         SDL_SetTextureAlphaMod(bomb.pointer, alpha)
         drawFit(
@@ -2263,8 +2358,7 @@ private final class FruitNinjaLinuxApp {
         )
         SDL_SetTextureColorMod(bomb.pointer, 255, 255, 255)
         SDL_SetTextureAlphaMod(bomb.pointer, 255)
-      } else if !pieceTextures.isEmpty {
-        let tex = pieceTextures[half.variant % pieceTextures.count]
+      } else if let tex = themeHalfTexture(half.variant) {
         SDL_SetTextureAlphaMod(tex.pointer, alpha)
         drawFit(
           tex,
@@ -2293,13 +2387,13 @@ private final class FruitNinjaLinuxApp {
 
     // Soul Harvest ghost afterimages.
     let gSize = Int32(0.115 * minDim)
-    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
+    if let hero = themeHeroTexture() {
       for echo in ghostEchoes {
         let eAlpha = UInt8(min(130, max(0, Int(echo.life / 0.24 * 130))))
-        SDL_SetTextureColorMod(phantom.pointer, 95, 255, 185)
-        SDL_SetTextureAlphaMod(phantom.pointer, eAlpha)
+        SDL_SetTextureColorMod(hero.pointer, 95, 255, 185)
+        SDL_SetTextureAlphaMod(hero.pointer, eAlpha)
         drawFit(
-          phantom,
+          hero,
           centerX: Int32(echo.x * w) + shakeX,
           centerY: Int32(echo.y * h) + shakeY,
           maxWidth: gSize,
@@ -2307,12 +2401,12 @@ private final class FruitNinjaLinuxApp {
           angleDeg: echo.tilt,
           renderer: renderer
         )
-        SDL_SetTextureColorMod(phantom.pointer, 255, 255, 255)
-        SDL_SetTextureAlphaMod(phantom.pointer, 255)
+        SDL_SetTextureColorMod(hero.pointer, 255, 255, 255)
+        SDL_SetTextureAlphaMod(hero.pointer, 255)
       }
     }
 
-    // Ghost hero holding the Emerald Ectoplasm Blade in hand (blinks after taking a hit).
+    // Theme Hero (Ghost + Sword in Halloween; Snowman in Winter; Duckling in Spring).
     let gx = Int32(ghostPos.x * w) + shakeX
     let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
     let hurting = engine.ghostHitCooldown > 0
@@ -2322,10 +2416,10 @@ private final class FruitNinjaLinuxApp {
     }
     let blinkAlpha: UInt8 =
       hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
-    if let phantom = (ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex) {
-      SDL_SetTextureAlphaMod(phantom.pointer, blinkAlpha)
+    if let hero = themeHeroTexture() {
+      SDL_SetTextureAlphaMod(hero.pointer, blinkAlpha)
       drawFit(
-        phantom,
+        hero,
         centerX: gx,
         centerY: gy,
         maxWidth: gSize,
@@ -2333,7 +2427,7 @@ private final class FruitNinjaLinuxApp {
         angleDeg: ghostTilt,
         renderer: renderer
       )
-      SDL_SetTextureAlphaMod(phantom.pointer, 255)
+      SDL_SetTextureAlphaMod(hero.pointer, 255)
     }
     let feverActive = engine.soulFeverRemaining > 0
     if feverActive {
@@ -2341,16 +2435,18 @@ private final class FruitNinjaLinuxApp {
       SDL_SetRenderDrawColor(renderer, 65, 255, 165, 85)
       fillCircle(renderer: renderer, cx: gx, cy: gy, radius: auraR)
     }
-    let swordSwing = sin(ectoplasmSlashAngle) * (ectoplasmSlashGlow * 36.0)
-    drawSwordInGhostHand(
-      gx: gx,
-      gy: gy,
-      gSize: feverActive ? Int32((Double(gSize) * 1.25).rounded()) : gSize,
-      ghostTiltDeg: ghostTilt,
-      swingDeg: swordSwing,
-      alpha: blinkAlpha,
-      renderer: renderer
-    )
+    if leaderboard.selectedDojoIndex <= 1 {
+      let swordSwing = sin(ectoplasmSlashAngle) * (ectoplasmSlashGlow * 36.0)
+      drawSwordInGhostHand(
+        gx: gx,
+        gy: gy,
+        gSize: feverActive ? Int32((Double(gSize) * 1.25).rounded()) : gSize,
+        ghostTiltDeg: ghostTilt,
+        swingDeg: swordSwing,
+        alpha: blinkAlpha,
+        renderer: renderer
+      )
+    }
     if damageFlashRemaining > 0 {
       var flash = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
       let alpha = UInt8(min(140, Int(damageFlashRemaining / 0.35 * 140)))
@@ -3033,11 +3129,11 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
-    // Authentic Ghost hero reaction beside scoreboard when horizontal margin allows (never overlaps card).
-    if leftX >= sc(128), let phantom = phantomTex {
+    // Authentic Theme Hero reaction beside scoreboard when horizontal margin allows.
+    if leftX >= sc(128), let hero = themeHeroTexture() {
       let bob = Int32(sin(animationClock * 2.4) * 8.0)
       drawFit(
-        phantom,
+        hero,
         centerX: leftX - sc(64),
         centerY: panelTop + colH / 2 + bob,
         maxWidth: sc(108),
