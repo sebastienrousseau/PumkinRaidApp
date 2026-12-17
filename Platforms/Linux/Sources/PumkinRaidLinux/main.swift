@@ -194,6 +194,14 @@ private struct LeaderboardStore: Codable {
     }
   }
 
+  var hauntTint: (UInt8, UInt8, UInt8) {
+    switch currentDojo {
+    case .graveyardMoon: (255, 255, 255)
+    case .autumnLantern: (255, 178, 138)
+    case .crystalCrypt: (155, 212, 255)
+    }
+  }
+
   mutating func cycleBlade() {
     let count = BladeStyle.allCases.count
     for step in 1...count {
@@ -1596,7 +1604,10 @@ private final class FruitNinjaLinuxApp {
       renderMenu(renderer: renderer)
     case .playing:
       if let bg = backgroundTex {
+        let tint = leaderboard.hauntTint
+        SDL_SetTextureColorMod(bg.pointer, tint.0, tint.1, tint.2)
         drawCover(bg, into: fullRect, offsetX: shakeX, offsetY: shakeY, renderer: renderer)
+        SDL_SetTextureColorMod(bg.pointer, 255, 255, 255)
       } else {
         SDL_SetRenderDrawColor(renderer, 18, 16, 30, 255)
         SDL_RenderClear(renderer)
@@ -1644,10 +1655,15 @@ private final class FruitNinjaLinuxApp {
 
   private func renderMenu(renderer: OpaquePointer) {
     let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    let tint = leaderboard.hauntTint
     if let splash = splashTex {
+      SDL_SetTextureColorMod(splash.pointer, tint.0, tint.1, tint.2)
       drawCover(splash, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+      SDL_SetTextureColorMod(splash.pointer, 255, 255, 255)
     } else if let bg = backgroundTex {
+      SDL_SetTextureColorMod(bg.pointer, tint.0, tint.1, tint.2)
       drawCover(bg, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+      SDL_SetTextureColorMod(bg.pointer, 255, 255, 255)
     } else {
       SDL_SetRenderDrawColor(renderer, 18, 14, 30, 255)
       SDL_RenderClear(renderer)
