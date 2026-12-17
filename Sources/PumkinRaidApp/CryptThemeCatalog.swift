@@ -36,10 +36,19 @@ public struct CryptThemeProduct: Identifiable, Equatable, Sendable {
     CryptThemeProduct(
       id: "com.sebastienrousseau.pumkinraid.theme.winter",
       theme: .crystalCrypt,
-      title: "Winter Frost Pack",
-      subtitle: "Crystal Crypt theme + +15 combo bonus",
+      title: "Snowman Dodge Pack",
+      subtitle: "Winter alpine backdrop + +15 combo bonus",
       priceUSD: "$1.99",
       unlockSlicesMilestone: 120,
+      removesInterstitials: false
+    ),
+    CryptThemeProduct(
+      id: "com.sebastienrousseau.pumkinraid.theme.duckling",
+      theme: .crystalCrypt,
+      title: "Ugly Duckling Meadow Pack",
+      subtitle: "Storybook meadow backdrop + +15 combo bonus",
+      priceUSD: "$1.99",
+      unlockSlicesMilestone: 200,
       removesInterstitials: false
     ),
     CryptThemeProduct(
