@@ -177,10 +177,10 @@ private struct LeaderboardStore: Codable {
 
   var bladeLabel: String {
     switch currentBlade {
-    case .classic: "ECTO BLADE"
-    case .moonlightEdge: "MOON EDGE"
-    case .emberKatana: "EMBER BLADE"
-    case .spiritFan: "SPIRIT FAN"
+    case .classic: "SPECTRAL TRAIL"
+    case .moonlightEdge: "MOONLIGHT TRAIL"
+    case .emberKatana: "EMBER TRAIL"
+    case .spiritFan: "SPIRIT TRAIL"
     }
   }
 
@@ -221,12 +221,12 @@ private struct LeaderboardStore: Codable {
 
   func nextUnlockSummary() -> String {
     let bladeTargets: [(Int, String)] = [
-      (30, "MOON EDGE"), (80, "EMBER BLADE"), (150, "SPIRIT FAN"),
+      (30, "MOONLIGHT TRAIL"), (80, "EMBER TRAIL"), (150, "SPIRIT TRAIL"),
     ]
     for (req, name) in bladeTargets where totalSliced < req {
       return "NEXT UNLOCK: \(req - totalSliced) SLICES -> \(name)"
     }
-    return "ALL BLADES & HAUNTS UNLOCKED!"
+    return "ALL TRAILS & THEMES UNLOCKED!"
   }
 
   func missionProgressLine() -> String {
@@ -1823,7 +1823,7 @@ private final class FruitNinjaLinuxApp {
 
     // Clean textured Crypt & Rules pills in top-right (zero debug wireframe clutter).
     let utils = menuUtilityRects()
-    drawButton(utils.dojo, title: "CRYPT (O)", isPrimary: false, renderer: renderer)
+    drawButton(utils.dojo, title: "SETTINGS (O)", isPrimary: false, renderer: renderer)
     drawButton(utils.help, title: "HOW TO PLAY (H)", isPrimary: false, renderer: renderer)
 
     // Theme-specific hero (Ghost + Ectoplasm Sword in Halloween; Snowman in Winter; Duckling in Spring).
@@ -2009,7 +2009,7 @@ private final class FruitNinjaLinuxApp {
       )
     }
 
-    let footerText = "FAST FLICKS PARRY BOMBS • PRESS O FOR CRYPT & AUDIO • PRESS H FOR RULES"
+    let footerText = "FAST FLICKS PARRY BOMBS • PRESS O FOR SETTINGS • PRESS H FOR RULES"
     drawText(
       footerText,
       font: fontSmall,
@@ -2061,7 +2061,7 @@ private final class FruitNinjaLinuxApp {
     let modal = dojoModalRowRects()
     drawDojoCard(modal.card, headerHeight: sc(48), accent: (85, 245, 165), renderer: renderer)
     drawText(
-      "CRYPT, BLADES & SETTINGS",
+      "SETTINGS & THEMES",
       font: fontSmall,
       x: modal.card.x + modal.card.w / 2,
       y: modal.card.y + sc(24),
@@ -2072,8 +2072,8 @@ private final class FruitNinjaLinuxApp {
     )
 
     let entries: [(String, String, (UInt8, UInt8, UInt8))] = [
-      ("BLADE STYLE (B)", leaderboard.bladeLabel, leaderboard.bladeAccent),
-      ("HAUNT THEME (D)", leaderboard.dojoLabel, (255, 178, 58)),
+      ("SWIPE TRAIL (B)", leaderboard.bladeLabel, leaderboard.bladeAccent),
+      ("GAME THEME (D)", leaderboard.dojoLabel, (255, 178, 58)),
       ("SOUND & MUSIC (M)", isMuted ? "MUTED" : "ON", isMuted ? (255, 95, 95) : (85, 245, 165)),
       (
         "HOVER-TO-SLICE (C)",
