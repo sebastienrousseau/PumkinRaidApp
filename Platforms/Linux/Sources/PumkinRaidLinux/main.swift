@@ -122,7 +122,7 @@ private struct LeaderboardStore: Codable {
     totalParries = (try? c.decode(Int.self, forKey: .totalParries)) ?? 0
     bestBlitz = (try? c.decode(Int.self, forKey: .bestBlitz)) ?? 0
     selectedBladeIndex = (try? c.decode(Int.self, forKey: .selectedBladeIndex)) ?? 0
-    selectedDojoIndex = (try? c.decode(Int.self, forKey: .selectedDojoIndex)) ?? 0
+    selectedDojoIndex = min(2, max(0, (try? c.decode(Int.self, forKey: .selectedDojoIndex)) ?? 0))
     hoverSliceEnabled = (try? c.decode(Bool.self, forKey: .hoverSliceEnabled)) ?? false
     reducedShake = (try? c.decode(Bool.self, forKey: .reducedShake)) ?? false
     highContrastMode = (try? c.decode(Bool.self, forKey: .highContrastMode)) ?? false
@@ -151,7 +151,7 @@ private struct LeaderboardStore: Codable {
   }
 
   func isDojoUnlocked(_ index: Int) -> Bool {
-    index >= 0 && index < 4
+    index >= 0 && index < 3
   }
 
   var currentBlade: BladeStyle {
@@ -186,10 +186,9 @@ private struct LeaderboardStore: Codable {
 
   var dojoLabel: String {
     switch selectedDojoIndex {
-    case 1: "HAUNTED MANSION"
-    case 2: "SNOWMAN DODGE"
-    case 3: "UGLY DUCKLING"
-    default: "GRAVEYARD MOON"
+    case 1: "SNOWMAN DODGE"
+    case 2: "UGLY DUCKLING"
+    default: "PUMPKIN RAID"
     }
   }
 
@@ -209,7 +208,7 @@ private struct LeaderboardStore: Codable {
   }
 
   mutating func cycleDojo() {
-    let count = 4
+    let count = 3
     for step in 1...count {
       let candidate = (selectedDojoIndex + step) % count
       if isDojoUnlocked(candidate) {
@@ -655,8 +654,8 @@ private final class FruitNinjaLinuxApp {
 
   private func themeAudioGroup(for dojoIndex: Int) -> Int {
     switch dojoIndex {
+    case 1: return 1
     case 2: return 2
-    case 3: return 3
     default: return 0
     }
   }
@@ -697,10 +696,10 @@ private final class FruitNinjaLinuxApp {
     let suffix: String
     let musicFile: String
     switch group {
-    case 2:
+    case 1:
       suffix = "-winter"
       musicFile = "music-winter.mp3"
-    case 3:
+    case 2:
       suffix = "-spring"
       musicFile = "music-spring.mp3"
     default:
@@ -1345,8 +1344,8 @@ private final class FruitNinjaLinuxApp {
           cutFlashes.append(CutFlash(x: pos.x, y: pos.y, angle: angle, life: 0.16))
           let splatCol: (UInt8, UInt8, UInt8)
           switch leaderboard.selectedDojoIndex {
-          case 2: splatCol = (135, 225, 255)
-          case 3: splatCol = (110, 225, 95)
+          case 1: splatCol = (135, 225, 255)
+          case 2: splatCol = (110, 225, 95)
           default: splatCol = (255, 132, 28)
           }
           splatters.append(makeSplatter(at: pos, seed: id, r: splatCol.0, g: splatCol.1, b: splatCol.2))
@@ -1683,41 +1682,41 @@ private final class FruitNinjaLinuxApp {
 
   private func themeHeroTexture() -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
-    case 2: return winterHeroTex
-    case 3: return duckHeroTex
+    case 1: return winterHeroTex
+    case 2: return duckHeroTex
     default: return ectoplasmBladeTex != nil ? (phantomWieldingTex ?? phantomTex) : phantomTex
     }
   }
 
   private func themeTargetTexture(variant: Int) -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
-    case 2: return winterTargetTex
-    case 3: return duckTargetTex
+    case 1: return winterTargetTex
+    case 2: return duckTargetTex
     default: return pumpkinTextures.isEmpty ? nil : pumpkinTextures[variant % pumpkinTextures.count]
     }
   }
 
   private func themeHalfTexture(_ variant: Int) -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
-    case 2: return variant.isMultiple(of: 2) ? winterHalfLeftTex : winterHalfRightTex
-    case 3: return variant.isMultiple(of: 2) ? duckHalfLeftTex : duckHalfRightTex
+    case 1: return variant.isMultiple(of: 2) ? winterHalfLeftTex : winterHalfRightTex
+    case 2: return variant.isMultiple(of: 2) ? duckHalfLeftTex : duckHalfRightTex
     default: return pieceTextures.isEmpty ? nil : pieceTextures[variant % pieceTextures.count]
     }
   }
 
   private func themeHazardTexture() -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
-    case 2: return winterHazardTex
-    case 3: return duckHazardTex
+    case 1: return winterHazardTex
+    case 2: return duckHazardTex
     default: return bombTex
     }
   }
 
   private func themePowerTexture(_ power: SpecialPowerKind) -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
-    case 2:
+    case 1:
       return winterPowerTex
-    case 3:
+    case 2:
       switch power {
       case .freeze: return duckPower1Tex
       case .frenzy, .doubleScore: return duckPower2Tex ?? duckPower1Tex
@@ -1734,9 +1733,8 @@ private final class FruitNinjaLinuxApp {
 
   private func activeThemeBackdrop(fallback: ManagedTexture?) -> ManagedTexture? {
     switch leaderboard.selectedDojoIndex {
-    case 1: return themeMansionTex ?? fallback
-    case 2: return themeSnowmanTex ?? fallback
-    case 3: return themeDucklingTex ?? fallback
+    case 1: return themeSnowmanTex ?? fallback
+    case 2: return themeDucklingTex ?? fallback
     default: return fallback
     }
   }
@@ -1844,7 +1842,7 @@ private final class FruitNinjaLinuxApp {
         renderer: renderer
       )
     }
-    if leaderboard.selectedDojoIndex <= 1 {
+    if leaderboard.selectedDojoIndex == 0 {
       drawSwordInGhostHand(
         gx: windowWidth / 2,
         gy: heroY + heroBob,
@@ -1859,10 +1857,10 @@ private final class FruitNinjaLinuxApp {
     let menuTitle: String
     let menuTagline: String
     switch leaderboard.selectedDojoIndex {
-    case 2:
+    case 1:
       menuTitle = "SNOWMAN DODGE"
       menuTagline = "Slice flying snowballs. Dodge cheeky penguins. Catch frost stars!"
-    case 3:
+    case 2:
       menuTitle = "UGLY DUCKLING"
       menuTagline = "Slice spring leaves. Dodge naughty ducks. Reap meadow friends!"
     default:
@@ -2490,7 +2488,7 @@ private final class FruitNinjaLinuxApp {
       SDL_SetRenderDrawColor(renderer, 65, 255, 165, 85)
       fillCircle(renderer: renderer, cx: gx, cy: gy, radius: auraR)
     }
-    if leaderboard.selectedDojoIndex <= 1 {
+    if leaderboard.selectedDojoIndex == 0 {
       let swordSwing = sin(ectoplasmSlashAngle) * (ectoplasmSlashGlow * 36.0)
       drawSwordInGhostHand(
         gx: gx,
