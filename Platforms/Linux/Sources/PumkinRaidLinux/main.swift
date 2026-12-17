@@ -648,16 +648,78 @@ private final class FruitNinjaLinuxApp {
     fontSmall = TTF_OpenFont(fontDir + "/GapstownAHBold.ttf", 32)
 
     if audioReady {
-      let audioDir = resourcesPath + "/Audio"
-      music = Mix_LoadMUS(audioDir + "/mysterious_house.mp3")
-      sliceSFX = Mix_LoadWAV(audioDir + "/slice.wav")
-      whooshSFX = Mix_LoadWAV(audioDir + "/whoosh.wav")
-      explodeSFX = Mix_LoadWAV(audioDir + "/explode.wav")
-      dingSFX = Mix_LoadWAV(audioDir + "/ding.wav")
-      screamSFX = Mix_LoadWAV(audioDir + "/female_scream.wav")
-      comboChimeChunks = buildPitchChunks(from: dingSFX, semitones: [0, 2, 4, 7, 12])
-      sliceChunks = buildPitchChunks(from: sliceSFX, semitones: [-1.1, 0, 1.1])
       fuseSFX = buildFuseSizzleChunk()
+      loadThemeAudio()
+    }
+  }
+
+  private func themeAudioGroup(for dojoIndex: Int) -> Int {
+    switch dojoIndex {
+    case 2: return 2
+    case 3: return 3
+    default: return 0
+    }
+  }
+
+  private var loadedAudioThemeGroup: Int = -1
+
+  private func freeThemeAudio() {
+    guard audioReady else { return }
+    Mix_HaltChannel(-1)
+    Mix_HaltMusic()
+    if let music {
+      Mix_FreeMusic(music)
+      self.music = nil
+    }
+    [sliceSFX, whooshSFX, explodeSFX, dingSFX, screamSFX].compactMap { $0 }.forEach {
+      Mix_FreeChunk($0)
+    }
+    sliceSFX = nil
+    whooshSFX = nil
+    explodeSFX = nil
+    dingSFX = nil
+    screamSFX = nil
+    for chunk in comboChimeChunks { Mix_FreeChunk(chunk) }
+    for chunk in sliceChunks { Mix_FreeChunk(chunk) }
+    for buf in comboPitchBuffers { buf.deallocate() }
+    sliceChunks.removeAll()
+    comboChimeChunks.removeAll()
+    comboPitchBuffers.removeAll()
+    loadedAudioThemeGroup = -1
+  }
+
+  private func loadThemeAudio(restartMusic: Bool = false) {
+    guard audioReady else { return }
+    let group = themeAudioGroup(for: leaderboard.selectedDojoIndex)
+    if group == loadedAudioThemeGroup { return }
+    freeThemeAudio()
+    let audioDir = resourcesPath + "/Audio"
+    let suffix: String
+    let musicFile: String
+    switch group {
+    case 2:
+      suffix = "-winter"
+      musicFile = "music-winter.mp3"
+    case 3:
+      suffix = "-spring"
+      musicFile = "music-spring.mp3"
+    default:
+      suffix = ""
+      musicFile = "mysterious_house.mp3"
+    }
+    music = Mix_LoadMUS(audioDir + "/" + musicFile) ?? Mix_LoadMUS(audioDir + "/mysterious_house.mp3")
+    sliceSFX = Mix_LoadWAV(audioDir + "/slice\(suffix).wav") ?? Mix_LoadWAV(audioDir + "/slice.wav")
+    whooshSFX = Mix_LoadWAV(audioDir + "/whoosh\(suffix).wav") ?? Mix_LoadWAV(audioDir + "/whoosh.wav")
+    explodeSFX = Mix_LoadWAV(audioDir + "/explode\(suffix).wav") ?? Mix_LoadWAV(audioDir + "/explode.wav")
+    dingSFX = Mix_LoadWAV(audioDir + "/ding\(suffix).wav") ?? Mix_LoadWAV(audioDir + "/ding.wav")
+    let screamFile = suffix.isEmpty ? "female_scream.wav" : "scream\(suffix).wav"
+    screamSFX = Mix_LoadWAV(audioDir + "/" + screamFile) ?? Mix_LoadWAV(audioDir + "/female_scream.wav")
+    comboChimeChunks = buildPitchChunks(from: dingSFX, semitones: [0, 2, 4, 7, 12])
+    sliceChunks = buildPitchChunks(from: sliceSFX, semitones: [-1.1, 0, 1.1])
+    loadedAudioThemeGroup = group
+    if restartMusic, let music {
+      Mix_VolumeMusic(isMuted ? 0 : 72)
+      Mix_PlayMusic(music, -1)
     }
   }
 
@@ -763,21 +825,11 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func freeAudio() {
-    if audioReady {
-      Mix_HaltChannel(-1)
-      Mix_HaltMusic()
+    freeThemeAudio()
+    if let fuseSFX {
+      Mix_FreeChunk(fuseSFX)
+      self.fuseSFX = nil
     }
-    if let music { Mix_FreeMusic(music) }
-    [sliceSFX, whooshSFX, explodeSFX, dingSFX, screamSFX].compactMap { $0 }.forEach {
-      Mix_FreeChunk($0)
-    }
-    if let fuseSFX { Mix_FreeChunk(fuseSFX) }
-    for chunk in comboChimeChunks { Mix_FreeChunk(chunk) }
-    for chunk in sliceChunks { Mix_FreeChunk(chunk) }
-    for buf in comboPitchBuffers { buf.deallocate() }
-    sliceChunks.removeAll()
-    comboChimeChunks.removeAll()
-    comboPitchBuffers.removeAll()
   }
 
   private func toggleMute() {
@@ -1089,6 +1141,7 @@ private final class FruitNinjaLinuxApp {
     case SDL_Keycode(SDLK_d.rawValue):
       if screen == .menu {
         leaderboard.cycleDojo()
+        loadThemeAudio(restartMusic: true)
         saveLeaderboard()
       }
     case SDL_Keycode(SDLK_c.rawValue):
@@ -1244,7 +1297,9 @@ private final class FruitNinjaLinuxApp {
       for (idx, rowRect) in modal.rows.enumerated() where contains(rowRect, x: x, y: y) {
         switch idx {
         case 0: leaderboard.cycleBlade()
-        case 1: leaderboard.cycleDojo()
+        case 1:
+          leaderboard.cycleDojo()
+          loadThemeAudio(restartMusic: true)
         case 2: toggleMute()
         case 3: leaderboard.hoverSliceEnabled.toggle()
         case 4: leaderboard.highContrastMode.toggle()
