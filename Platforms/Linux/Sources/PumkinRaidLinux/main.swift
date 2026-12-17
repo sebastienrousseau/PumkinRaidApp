@@ -194,6 +194,14 @@ private struct LeaderboardStore: Codable {
     }
   }
 
+  var hauntTint: (UInt8, UInt8, UInt8) {
+    switch currentDojo {
+    case .graveyardMoon: (255, 255, 255)
+    case .autumnLantern: (255, 178, 138)
+    case .crystalCrypt: (155, 212, 255)
+    }
+  }
+
   mutating func cycleBlade() {
     let count = BladeStyle.allCases.count
     for step in 1...count {
@@ -223,7 +231,7 @@ private struct LeaderboardStore: Codable {
     for (req, name) in bladeTargets where totalSliced < req {
       return "NEXT UNLOCK: \(req - totalSliced) SLICES -> \(name)"
     }
-    return "ALL BLADES & DOJOS UNLOCKED!"
+    return "ALL BLADES & HAUNTS UNLOCKED!"
   }
 
   func missionProgressLine() -> String {
@@ -1101,7 +1109,7 @@ private final class FruitNinjaLinuxApp {
         mode: .classic,
         rect: SDL_Rect(x: startX, y: y, w: ringDiameter, h: ringDiameter),
         title: "CLASSIC",
-        subtitle: "3 LIVES • NO BOMBS HIT"
+        subtitle: "3 LIVES • NO BOMBS"
       ),
       ButtonRect(
         mode: .zen,
@@ -1113,7 +1121,7 @@ private final class FruitNinjaLinuxApp {
         mode: .arcade,
         rect: SDL_Rect(x: startX + (ringDiameter + gap) * 2, y: y, w: ringDiameter, h: ringDiameter),
         title: "ARCADE",
-        subtitle: "60 SEC • POWER SWEETS"
+        subtitle: "60 SEC • POWERS"
       ),
     ]
   }
@@ -1596,7 +1604,10 @@ private final class FruitNinjaLinuxApp {
       renderMenu(renderer: renderer)
     case .playing:
       if let bg = backgroundTex {
+        let tint = leaderboard.hauntTint
+        SDL_SetTextureColorMod(bg.pointer, tint.0, tint.1, tint.2)
         drawCover(bg, into: fullRect, offsetX: shakeX, offsetY: shakeY, renderer: renderer)
+        SDL_SetTextureColorMod(bg.pointer, 255, 255, 255)
       } else {
         SDL_SetRenderDrawColor(renderer, 18, 16, 30, 255)
         SDL_RenderClear(renderer)
@@ -1644,10 +1655,15 @@ private final class FruitNinjaLinuxApp {
 
   private func renderMenu(renderer: OpaquePointer) {
     let full = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    let tint = leaderboard.hauntTint
     if let splash = splashTex {
+      SDL_SetTextureColorMod(splash.pointer, tint.0, tint.1, tint.2)
       drawCover(splash, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+      SDL_SetTextureColorMod(splash.pointer, 255, 255, 255)
     } else if let bg = backgroundTex {
+      SDL_SetTextureColorMod(bg.pointer, tint.0, tint.1, tint.2)
       drawCover(bg, into: full, offsetX: 0, offsetY: 0, renderer: renderer)
+      SDL_SetTextureColorMod(bg.pointer, 255, 255, 255)
     } else {
       SDL_SetRenderDrawColor(renderer, 18, 14, 30, 255)
       SDL_RenderClear(renderer)
@@ -1657,9 +1673,9 @@ private final class FruitNinjaLinuxApp {
     SDL_SetRenderDrawColor(renderer, 10, 6, 20, 130)
     SDL_RenderFillRect(renderer, &shade)
 
-    // Clean textured Dojo & Rules pills in top-right (zero debug wireframe clutter).
+    // Clean textured Crypt & Rules pills in top-right (zero debug wireframe clutter).
     let utils = menuUtilityRects()
-    drawButton(utils.dojo, title: "DOJO (O)", isPrimary: false, renderer: renderer)
+    drawButton(utils.dojo, title: "CRYPT (O)", isPrimary: false, renderer: renderer)
     drawButton(utils.help, title: "HOW TO PLAY (H)", isPrimary: false, renderer: renderer)
 
     // Floating Ghost hero gripping the Emerald Ectoplasm Sword cleanly above title.
@@ -1780,23 +1796,36 @@ private final class FruitNinjaLinuxApp {
           renderer: renderer
         )
       }
+      let titleScale = fittedScale(
+        for: button.title,
+        font: fontMedium,
+        maxWidth: Int32(Double(r.w) * 0.66),
+        preferred: 1.0
+      )
       drawText(
         button.title,
         font: fontMedium,
         x: cx,
-        y: cy + sc(22),
+        y: cy + sc(18),
         color: SDL_Color(r: 255, g: 244, b: 215, a: 255),
         centered: true,
+        scaleMultiplier: titleScale,
         renderer: renderer
+      )
+      let subScale = fittedScale(
+        for: button.subtitle,
+        font: fontSmall,
+        maxWidth: Int32(Double(r.w) * 0.58),
+        preferred: 0.78
       )
       drawText(
         button.subtitle,
         font: fontSmall,
         x: cx,
-        y: cy + sc(56),
+        y: cy + sc(50),
         color: SDL_Color(r: 198, g: 226, b: 255, a: 235),
         centered: true,
-        scaleMultiplier: 0.84,
+        scaleMultiplier: subScale,
         renderer: renderer
       )
       let best = leaderboard.bestScore(for: button.mode)
@@ -1812,14 +1841,20 @@ private final class FruitNinjaLinuxApp {
       )
     }
 
+    let footerText = "FAST FLICKS PARRY BOMBS • PRESS O FOR CRYPT & AUDIO • PRESS H FOR RULES"
     drawText(
-      "FAST FLICKS PARRY BOMBS • PRESS O FOR DOJO & AUDIO • PRESS H FOR RULES",
+      footerText,
       font: fontSmall,
       x: windowWidth / 2,
       y: windowHeight - sc(34),
       color: SDL_Color(r: 165, g: 205, b: 235, a: 205),
       centered: true,
-      scaleMultiplier: 0.80,
+      scaleMultiplier: fittedScale(
+        for: footerText,
+        font: fontSmall,
+        maxWidth: windowWidth - sc(48),
+        preferred: 0.80
+      ),
       renderer: renderer
     )
 
@@ -1858,7 +1893,7 @@ private final class FruitNinjaLinuxApp {
     let modal = dojoModalRowRects()
     drawDojoCard(modal.card, headerHeight: sc(48), accent: (85, 245, 165), renderer: renderer)
     drawText(
-      "DOJO, BLADES & SETTINGS",
+      "CRYPT, BLADES & SETTINGS",
       font: fontSmall,
       x: modal.card.x + modal.card.w / 2,
       y: modal.card.y + sc(24),
@@ -1870,7 +1905,7 @@ private final class FruitNinjaLinuxApp {
 
     let entries: [(String, String, (UInt8, UInt8, UInt8))] = [
       ("BLADE STYLE (B)", leaderboard.bladeLabel, leaderboard.bladeAccent),
-      ("DOJO THEME (D)", leaderboard.dojoLabel, (255, 178, 58)),
+      ("HAUNT THEME (D)", leaderboard.dojoLabel, (255, 178, 58)),
       ("SOUND & MUSIC (M)", isMuted ? "MUTED" : "ON", isMuted ? (255, 95, 95) : (85, 245, 165)),
       (
         "HOVER-TO-SLICE (C)",
@@ -1921,14 +1956,20 @@ private final class FruitNinjaLinuxApp {
         renderer: renderer
       )
     }
+    let cryptFooter = "\(leaderboard.nextUnlockSummary()) • ESC OR CLICK OUTSIDE TO CLOSE"
     drawText(
-      "\(leaderboard.nextUnlockSummary()) • ESC OR CLICK OUTSIDE TO CLOSE",
+      cryptFooter,
       font: fontSmall,
       x: modal.card.x + modal.card.w / 2,
       y: modal.card.y + modal.card.h - sc(24),
       color: SDL_Color(r: 185, g: 210, b: 245, a: 210),
       centered: true,
-      scaleMultiplier: 0.72,
+      scaleMultiplier: fittedScale(
+        for: cryptFooter,
+        font: fontSmall,
+        maxWidth: modal.card.w - sc(36),
+        preferred: 0.72
+      ),
       renderer: renderer
     )
   }
@@ -1989,7 +2030,12 @@ private final class FruitNinjaLinuxApp {
         y: ry + sc(30),
         color: SDL_Color(r: 225, g: 235, b: 250, a: 235),
         centered: false,
-        scaleMultiplier: 0.78,
+        scaleMultiplier: fittedScale(
+          for: row.2,
+          font: fontSmall,
+          maxWidth: card.w - sc(112),
+          preferred: 0.78
+        ),
         renderer: renderer
       )
     }
@@ -2558,11 +2604,11 @@ private final class FruitNinjaLinuxApp {
 
   private func dojoRank(for score: Int) -> (title: String, nextTarget: Int) {
     switch score {
-    case ..<100: return ("DOJO NOVICE", 100)
-    case 100..<250: return ("APPRENTICE BLADE", 250)
-    case 250..<500: return ("SHADOW SLICER", 500)
-    case 500..<900: return ("PUMPKIN MASTER", 900)
-    default: return ("GRAND SENSEI", max(1_200, score))
+    case ..<100: return ("GRAVEYARD WISP", 100)
+    case 100..<250: return ("HAUNTED APPRENTICE", 250)
+    case 250..<500: return ("SHADOW REAPER", 500)
+    case 500..<900: return ("PUMPKIN SLAYER", 900)
+    default: return ("PHANTOM LORD", max(1_200, score))
     }
   }
 
@@ -2827,20 +2873,26 @@ private final class FruitNinjaLinuxApp {
       centered: true,
       renderer: renderer
     )
+    let missionsLine = leaderboard.missionProgressLine()
     drawText(
-      leaderboard.missionProgressLine(),
+      missionsLine,
       font: fontSmall,
       x: windowWidth / 2,
       y: layout.play.y - sc(26),
       color: SDL_Color(r: 120, g: 242, b: 205, a: 235),
       centered: true,
-      scaleMultiplier: 0.78,
+      scaleMultiplier: fittedScale(
+        for: missionsLine,
+        font: fontSmall,
+        maxWidth: windowWidth - sc(48),
+        preferred: 0.78
+      ),
       renderer: renderer
     )
 
     // Right Card: Fruit Ninja Dojo Top-5 Leaderboard with Rank Medals & Columns.
     drawText(
-      "DOJO LEADERBOARD",
+      "GRAVEYARD LEADERBOARD",
       font: fontSmall,
       x: rightRect.x + rightRect.w / 2,
       y: rightRect.y + hdrH / 2,
@@ -3172,6 +3224,17 @@ private final class FruitNinjaLinuxApp {
       let dx = Int32(Double(r2 - dy * dy).squareRoot())
       SDL_RenderDrawLine(renderer, cx - dx, cy + dy, cx + dx, cy + dy)
     }
+  }
+
+  private func fittedScale(
+    for text: String,
+    font: OpaquePointer?,
+    maxWidth: Int32,
+    preferred: Double
+  ) -> Double {
+    let m = measureText(text, font: font)
+    guard m.w > 0, maxWidth > 0 else { return preferred }
+    return min(preferred, Double(maxWidth) / Double(m.w))
   }
 
   private func measureText(_ text: String, font: OpaquePointer?) -> (w: Int32, h: Int32) {

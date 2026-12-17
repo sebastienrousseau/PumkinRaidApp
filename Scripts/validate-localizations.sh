@@ -2,7 +2,11 @@
 set -euo pipefail
 
 REFERENCE="Sources/PumkinRaidApp/Resources/en.lproj/Localizable.strings"
-LOCALES=(de en es fr it ja ko pt-BR zh-Hans)
+LOCALES=(
+  ar ca cs da de el en en-AU en-CA en-GB es es-MX fi fr fr-CA
+  he hi hr hu id it ja ko ms nb nl pl pt-BR pt-PT ro ru sk sv
+  th tr uk vi zh-Hans zh-Hant
+)
 
 extract_keys() {
   sed -n 's/^"\([^"]*\)"[[:space:]]*=.*/\1/p' "$1" | LC_ALL=C sort
