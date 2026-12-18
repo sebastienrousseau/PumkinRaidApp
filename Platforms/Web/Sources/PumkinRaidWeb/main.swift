@@ -163,12 +163,22 @@ private final class BrowserGame {
           if !self.simulation.state.isPaused, !self.fruitEngine.isGameOver {
             let cw = max(1.0, self.canvas.width.number ?? 1280.0)
             let ch = max(1.0, self.canvas.height.number ?? 720.0)
-            _ = self.fruitEngine.slice(
+            let sliceEvents = self.fruitEngine.slice(
               from: previous,
               to: point,
               isFreshFlick: true,
               aspectRatio: cw / ch
             )
+            for event in sliceEvents {
+              switch event {
+              case .sliced:
+                self.playSeasonalAudio(base: "slice")
+              case .combo:
+                self.playSeasonalAudio(base: "ding")
+              default:
+                break
+              }
+            }
           }
         }
       }
@@ -550,6 +560,40 @@ private final class BrowserGame {
       {
         _ = context.drawImage!(image, x - radius, y - radius, radius * 2, radius * 2)
       }
+    }
+    for item in fruitEngine.items {
+      let x = item.position.x * width
+      let y = item.position.y * height
+      let radius = item.radius * minDim
+      _ = context.beginPath!()
+      _ = context.arc!(x, y, radius, 0, Double.pi * 2)
+      switch (activeWorld, item.kind) {
+      case (_, .bomb):
+        context.fillStyle = "rgba(255,60,96,0.82)"
+      case (_, .power):
+        context.fillStyle = "rgba(100,232,255,0.85)"
+      case (.snowmanDodge, .target):
+        context.fillStyle = "rgba(220,245,255,0.85)"
+      case (.uglyDuckling, .target):
+        context.fillStyle = "rgba(255,220,90,0.85)"
+      case (.pumpkinRaid, .target):
+        context.fillStyle = "rgba(255,152,48,0.85)"
+      }
+      _ = context.fill!()
+    }
+  }
+
+  private func playSeasonalAudio(base: String) {
+    let suffix: String
+    switch activeWorld {
+    case .snowmanDodge: suffix = "-winter"
+    case .uglyDuckling: suffix = "-spring"
+    case .pumpkinRaid: suffix = ""
+    }
+    let path = "assets/\(base)\(suffix).wav"
+    if let audioCtor = JSObject.global.Audio.function {
+      let audio = audioCtor.new(path)
+      _ = audio.play?()
     }
   }
 
