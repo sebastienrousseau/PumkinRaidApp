@@ -81,6 +81,9 @@ private final class FruitNinjaLinuxApp {
   private var lastInputDevice: InputDevice = .pointer
   private var didTelegraphSoulCharge = false
   private var droplets: [SliceDroplet] = []
+  private var currentGhostSamples: [GhostSample] = []
+  private var activeGhostSamples: [GhostSample] = []
+  private var ghostSampleTimer = 0.0
   private var windowWidth: Int32 = 1_120
   private var windowHeight: Int32 = 720
   private var screen: AppScreen = .menu
@@ -157,7 +160,8 @@ private final class FruitNinjaLinuxApp {
       sliced: engine.slicedCount,
       combo: engine.bestCombo,
       parries: runParries,
-      blitz: runBestBlitz
+      blitz: runBestBlitz,
+      ghostSamples: currentGhostSamples
     )
     saveLeaderboard()
     return isNewBest
@@ -633,6 +637,9 @@ private final class FruitNinjaLinuxApp {
     showedFirstBombTip = false
     didTelegraphSoulCharge = false
     droplets.removeAll(keepingCapacity: true)
+    currentGhostSamples.removeAll(keepingCapacity: true)
+    activeGhostSamples = leaderboard.ghostPath(for: mode, world: leaderboard.selectedDojoIndex)
+    ghostSampleTimer = 0.0
     hitStopRemaining = 0
     shakeRemaining = 0
     pointerDown = false
@@ -919,6 +926,9 @@ private final class FruitNinjaLinuxApp {
     case SDL_Keycode(SDLK_x.rawValue):
       leaderboard.highContrastMode.toggle()
       saveLeaderboard()
+    case SDL_Keycode(SDLK_k.rawValue):
+      leaderboard.cycleColorAssist()
+      saveLeaderboard()
     case SDL_Keycode(SDLK_r.rawValue), SDL_Keycode(SDLK_RETURN.rawValue):
       if screen != .playing || isPaused {
         startRun(mode: selectedMode)
@@ -1051,7 +1061,7 @@ private final class FruitNinjaLinuxApp {
 
   private func dojoModalLayout() -> (card: SDL_Rect, themes: [SDL_Rect], rows: [SDL_Rect], closeBtn: SDL_Rect) {
     let cardW = min(sc(680), windowWidth - sc(40))
-    let cardH = sc(524)
+    let cardH = sc(568)
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
     let pad = sc(24)
     let themeGap = sc(12)
@@ -1064,9 +1074,9 @@ private final class FruitNinjaLinuxApp {
     }
     var rows: [SDL_Rect] = []
     let rowStartY = themeY + themeH + sc(16)
-    for i in 0..<5 {
+    for i in 0..<6 {
       rows.append(
-        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(50), w: cardW - pad * 2, h: sc(42))
+        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(48), w: cardW - pad * 2, h: sc(40))
       )
     }
     let btnW = sc(180)
@@ -1099,6 +1109,7 @@ private final class FruitNinjaLinuxApp {
         case 2: leaderboard.hoverSliceEnabled.toggle()
         case 3: leaderboard.highContrastMode.toggle()
         case 4: leaderboard.reducedShake.toggle()
+        case 5: leaderboard.cycleColorAssist()
         default: break
         }
         saveLeaderboard()
@@ -1490,6 +1501,13 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func updateEffects(dt: Double) {
+    if screen == .playing, !isPaused {
+      ghostSampleTimer += dt
+      if ghostSampleTimer >= 0.05, currentGhostSamples.count < 1_800 {
+        ghostSampleTimer = 0
+        currentGhostSamples.append(GhostSample(x: ghostPos.x, y: ghostPos.y))
+      }
+    }
     if screen == .playing, engine.soulCharge >= 0.80, engine.soulFeverRemaining <= 0, !didTelegraphSoulCharge {
       didTelegraphSoulCharge = true
       playSFX(comboChimeChunks.first ?? dingSFX)
@@ -2079,6 +2097,12 @@ private final class FruitNinjaLinuxApp {
         leaderboard.reducedShake ? (110, 225, 255) : (165, 185, 215),
         true
       ),
+      (
+        hintLabel("COLOR ASSIST", key: "K"),
+        leaderboard.colorAssist.label,
+        leaderboard.bladeAccent,
+        false
+      ),
     ]
     for (idx, rowRect) in modal.rows.enumerated() {
       let item = entries[idx]
@@ -2546,6 +2570,18 @@ private final class FruitNinjaLinuxApp {
     }
 
     // Glowing multi-layer velocity-tapered blade trail tinted by equipped BladeStyle.
+    if !activeGhostSamples.isEmpty {
+      let gIdx = Int(engine.elapsedSeconds * 20.0)
+      if gIdx >= 1 && gIdx < activeGhostSamples.count {
+        let gp = activeGhostSamples[gIdx]
+        let gPrev = activeGhostSamples[gIdx - 1]
+        let gxR = Int32(gp.x * w) + shakeX
+        let gyR = Int32(gp.y * h) + shakeY
+        SDL_SetRenderDrawColor(renderer, 185, 155, 255, 110)
+        SDL_RenderDrawLine(renderer, Int32(gPrev.x * w) + shakeX, Int32(gPrev.y * h) + shakeY, gxR, gyR)
+        fillCircle(renderer: renderer, cx: gxR, cy: gyR, radius: sc(8))
+      }
+    }
     if lastInputDevice == .gamepad {
       let rx = Int32(padCursor.x * w) + shakeX
       let ry = Int32(padCursor.y * h) + shakeY
@@ -2733,6 +2769,9 @@ private final class FruitNinjaLinuxApp {
     renderer: OpaquePointer
   ) {
     let hovered = contains(rect, x: mouseX, y: mouseY)
+    let scale = hovered ? 1.04 : 1.0
+    let drawW = Int32((Double(rect.w) * scale).rounded())
+    let drawH = Int32((Double(rect.h) * scale).rounded())
     if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
       let mod: UInt8 = hovered ? 255 : 228
       SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
@@ -2740,14 +2779,19 @@ private final class FruitNinjaLinuxApp {
         tex,
         centerX: rect.x + rect.w / 2,
         centerY: rect.y + rect.h / 2,
-        maxWidth: rect.w,
-        maxHeight: rect.h,
+        maxWidth: drawW,
+        maxHeight: drawH,
         angleDeg: 0,
         renderer: renderer
       )
       SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
     } else {
-      var r = rect
+      var r = SDL_Rect(
+        x: rect.x - (drawW - rect.w) / 2,
+        y: rect.y - (drawH - rect.h) / 2,
+        w: drawW,
+        h: drawH
+      )
       SDL_SetRenderDrawColor(
         renderer,
         isPrimary ? 210 : 48,

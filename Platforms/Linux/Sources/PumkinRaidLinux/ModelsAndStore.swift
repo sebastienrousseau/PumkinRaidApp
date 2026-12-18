@@ -17,6 +17,27 @@ enum InputDevice {
   case gamepad
 }
 
+enum ColorAssistMode: Int, Codable, CaseIterable {
+  case standard = 0
+  case deuteranopia = 1
+  case protanopia = 2
+  case tritanopia = 3
+
+  var label: String {
+    switch self {
+    case .standard: "STANDARD"
+    case .deuteranopia: "DEUTERANOPIA"
+    case .protanopia: "PROTANOPIA"
+    case .tritanopia: "TRITANOPIA"
+    }
+  }
+}
+
+struct GhostSample: Codable, Equatable {
+  let x: Double
+  let y: Double
+}
+
 struct ManagedTexture {
   let pointer: OpaquePointer
   let width: Int32
@@ -123,14 +144,16 @@ struct LeaderboardStore: Codable {
   var hoverSliceEnabled: Bool = false
   var reducedShake: Bool = false
   var highContrastMode: Bool = false
+  var colorAssistIndex: Int = 0
   var completedDailyDayIndex: Int = -1
   var dailyStreak: Int = 0
+  var ghostPaths: [String: [GhostSample]] = [:]
 
   enum CodingKeys: String, CodingKey {
     case modes, totalSliced, totalParries, bestBlitz
     case selectedBladeIndex, selectedDojoIndex
-    case hoverSliceEnabled, reducedShake, highContrastMode
-    case completedDailyDayIndex, dailyStreak
+    case hoverSliceEnabled, reducedShake, highContrastMode, colorAssistIndex
+    case completedDailyDayIndex, dailyStreak, ghostPaths
   }
 
   init() {}
@@ -146,8 +169,22 @@ struct LeaderboardStore: Codable {
     hoverSliceEnabled = (try? c.decode(Bool.self, forKey: .hoverSliceEnabled)) ?? false
     reducedShake = (try? c.decode(Bool.self, forKey: .reducedShake)) ?? false
     highContrastMode = (try? c.decode(Bool.self, forKey: .highContrastMode)) ?? false
+    colorAssistIndex = (try? c.decode(Int.self, forKey: .colorAssistIndex)) ?? 0
     completedDailyDayIndex = (try? c.decode(Int.self, forKey: .completedDailyDayIndex)) ?? -1
     dailyStreak = (try? c.decode(Int.self, forKey: .dailyStreak)) ?? 0
+    ghostPaths = (try? c.decode([String: [GhostSample]].self, forKey: .ghostPaths)) ?? [:]
+  }
+
+  var colorAssist: ColorAssistMode {
+    ColorAssistMode(rawValue: colorAssistIndex % ColorAssistMode.allCases.count) ?? .standard
+  }
+
+  mutating func cycleColorAssist() {
+    colorAssistIndex = (colorAssistIndex + 1) % ColorAssistMode.allCases.count
+  }
+
+  func ghostPath(for mode: FruitNinjaMode, world: Int) -> [GhostSample] {
+    ghostPaths[Self.key(for: mode, world: world)] ?? []
   }
 
   static func key(for mode: FruitNinjaMode, world: Int = 0) -> String {
@@ -191,11 +228,20 @@ struct LeaderboardStore: Codable {
   }
 
   var bladeAccent: (UInt8, UInt8, UInt8) {
-    switch currentBlade {
-    case .classic: (55, 245, 165)
-    case .moonlightEdge: (110, 225, 255)
-    case .emberKatana: (255, 155, 55)
-    case .spiritFan: (205, 130, 255)
+    switch colorAssist {
+    case .deuteranopia:
+      return (86, 180, 233)
+    case .protanopia:
+      return (230, 159, 0)
+    case .tritanopia:
+      return (213, 94, 0)
+    case .standard:
+      switch currentBlade {
+      case .classic: return (55, 245, 165)
+      case .moonlightEdge: return (110, 225, 255)
+      case .emberKatana: return (255, 155, 55)
+      case .spiritFan: return (205, 130, 255)
+      }
     }
   }
 
@@ -266,7 +312,8 @@ struct LeaderboardStore: Codable {
     sliced: Int,
     combo: Int,
     parries: Int,
-    blitz: Int
+    blitz: Int,
+    ghostSamples: [GhostSample] = []
   ) -> Bool {
     let key = Self.key(for: mode, world: world)
     let prevBest = bestScore(for: mode, world: world)
@@ -280,6 +327,10 @@ struct LeaderboardStore: Codable {
       return $0.combo > $1.combo
     }
     modes[key] = Array(list.prefix(5))
+    let isNewBest = score > 0 && score > prevBest
+    if isNewBest, !ghostSamples.isEmpty {
+      ghostPaths[key] = Array(ghostSamples.prefix(1_800))
+    }
 
     let dayIdx = Int(Date().timeIntervalSince1970 / 86_400)
     let daily = DailyChallengeSpec.forDay(dayIdx)
@@ -292,6 +343,6 @@ struct LeaderboardStore: Codable {
       completedDailyDayIndex = dayIdx
     }
 
-    return score > 0 && score > prevBest
+    return isNewBest
   }
 }
