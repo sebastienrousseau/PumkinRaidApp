@@ -68,6 +68,7 @@ final class GameScene: SKScene {
   private let statusLabel = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
   private let hudBackground = SKShapeNode()
   private var pumpkinNodes: [Int: SKSpriteNode] = [:]
+  private var sliceItemNodes: [Int: SKSpriteNode] = [:]
   private var pickupNode: SKSpriteNode?
   private var lastUpdateTime: TimeInterval = 0
   private var accumulatedTime: TimeInterval = 0
@@ -435,6 +436,46 @@ final class GameScene: SKScene {
   private func resizePumpkin(_ node: SKSpriteNode) {
     let scale = node.userData?["scale"] as? Double ?? 1
     node.size = GameplayArtworkMetrics(sceneSize: size).pumpkinSize(radiusScale: CGFloat(scale))
+    syncSliceEngineNodes()
+  }
+
+  private func sliceTextureName(for kind: TossedItemKind) -> String {
+    switch (worldTheme, kind) {
+    case (.snowmanDodge, .target): return "snowball-hd"
+    case (.snowmanDodge, .bomb): return "winter-hazard-hd"
+    case (.snowmanDodge, .powerUp): return "winter-power1-hd"
+    case (.uglyDuckling, .target): return "duck-target-hd"
+    case (.uglyDuckling, .bomb): return "duck-hazard-hd"
+    case (.uglyDuckling, .powerUp): return "duck-power1-hd"
+    case (.pumpkinRaid, .target): return "pumpkin-hd"
+    case (.pumpkinRaid, .bomb): return "bomb-hd"
+    case (.pumpkinRaid, .powerUp): return "power-orb-hd"
+    }
+  }
+
+  private func syncSliceEngineNodes() {
+    let liveSliceIDs = Set(fruitEngine.items.map(\.id))
+    for id in sliceItemNodes.keys.filter({ !liveSliceIDs.contains($0) }) {
+      sliceItemNodes.removeValue(forKey: id)?.removeFromParent()
+    }
+    let metrics = GameplayArtworkMetrics(sceneSize: size)
+    for item in fruitEngine.items {
+      let node: SKSpriteNode
+      if let existing = sliceItemNodes[item.id] {
+        node = existing
+      } else {
+        let textureName = sliceTextureName(for: item.kind)
+        let created = SKSpriteNode(texture: AssetLoader.texture(textureName))
+        created.name = "slice-item-\(item.id)"
+        created.zPosition = 4
+        world.addChild(created)
+        sliceItemNodes[item.id] = created
+        node = created
+      }
+      node.size = metrics.pumpkinSize(radiusScale: CGFloat(item.radius / 0.055))
+      node.position = scenePoint(item.position)
+      node.zRotation = CGFloat(item.rotation)
+    }
   }
 
   private func renderAuthoritativeState() {
