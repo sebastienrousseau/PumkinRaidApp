@@ -128,20 +128,22 @@ private struct LeaderboardStore: Codable {
     highContrastMode = (try? c.decode(Bool.self, forKey: .highContrastMode)) ?? false
   }
 
-  static func key(for mode: FruitNinjaMode) -> String {
+  static func key(for mode: FruitNinjaMode, world: Int = 0) -> String {
+    let m: String
     switch mode {
-    case .classic: return "classic"
-    case .zen: return "zen"
-    case .arcade: return "arcade"
+    case .classic: m = "classic"
+    case .zen: m = "zen"
+    case .arcade: m = "arcade"
     }
+    return world <= 0 ? m : "w\(world)_\(m)"
   }
 
-  func bestScore(for mode: FruitNinjaMode) -> Int {
-    modes[Self.key(for: mode)]?.first?.score ?? 0
+  func bestScore(for mode: FruitNinjaMode, world: Int = 0) -> Int {
+    modes[Self.key(for: mode, world: world)]?.first?.score ?? 0
   }
 
-  func entries(for mode: FruitNinjaMode) -> [ScoreEntry] {
-    modes[Self.key(for: mode)] ?? []
+  func entries(for mode: FruitNinjaMode, world: Int = 0) -> [ScoreEntry] {
+    modes[Self.key(for: mode, world: world)] ?? []
   }
 
   func isBladeUnlocked(_ index: Int) -> Bool {
@@ -237,14 +239,15 @@ private struct LeaderboardStore: Codable {
 
   mutating func record(
     mode: FruitNinjaMode,
+    world: Int = 0,
     score: Int,
     sliced: Int,
     combo: Int,
     parries: Int,
     blitz: Int
   ) -> Bool {
-    let key = Self.key(for: mode)
-    let prevBest = bestScore(for: mode)
+    let key = Self.key(for: mode, world: world)
+    let prevBest = bestScore(for: mode, world: world)
     totalSliced += sliced
     totalParries += parries
     bestBlitz = max(bestBlitz, blitz)
@@ -311,6 +314,7 @@ private final class FruitNinjaLinuxApp {
   private var fuseSFX: UnsafeMutablePointer<Mix_Chunk>?
   private var fuseChannel: Int32 = -1
   private var sliceChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
+  private var whooshChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
   private var comboChimeChunks: [UnsafeMutablePointer<Mix_Chunk>] = []
   private var comboPitchBuffers: [UnsafeMutablePointer<UInt8>] = []
   private var audioReady = false
@@ -401,6 +405,7 @@ private final class FruitNinjaLinuxApp {
   private func recordCurrentScore() -> Bool {
     let isNewBest = leaderboard.record(
       mode: engine.mode,
+      world: leaderboard.selectedDojoIndex,
       score: engine.score,
       sliced: engine.slicedCount,
       combo: engine.bestCombo,
@@ -680,8 +685,10 @@ private final class FruitNinjaLinuxApp {
     screamSFX = nil
     for chunk in comboChimeChunks { Mix_FreeChunk(chunk) }
     for chunk in sliceChunks { Mix_FreeChunk(chunk) }
+    for chunk in whooshChunks { Mix_FreeChunk(chunk) }
     for buf in comboPitchBuffers { buf.deallocate() }
     sliceChunks.removeAll()
+    whooshChunks.removeAll()
     comboChimeChunks.removeAll()
     comboPitchBuffers.removeAll()
     loadedAudioThemeGroup = -1
@@ -715,6 +722,7 @@ private final class FruitNinjaLinuxApp {
     screamSFX = Mix_LoadWAV(audioDir + "/" + screamFile) ?? Mix_LoadWAV(audioDir + "/female_scream.wav")
     comboChimeChunks = buildPitchChunks(from: dingSFX, semitones: [0, 2, 4, 7, 12])
     sliceChunks = buildPitchChunks(from: sliceSFX, semitones: [-1.1, 0, 1.1])
+    whooshChunks = buildPitchChunks(from: whooshSFX, semitones: [-2.0, 0, 2.5])
     loadedAudioThemeGroup = group
     if restartMusic, let music {
       Mix_VolumeMusic(isMuted ? 0 : 72)
@@ -865,7 +873,8 @@ private final class FruitNinjaLinuxApp {
       seed: seed,
       mode: mode,
       blade: leaderboard.currentBlade,
-      dojo: leaderboard.currentDojo
+      dojo: leaderboard.currentDojo,
+      world: GameWorldTheme.clamped(leaderboard.selectedDojoIndex)
     )
     trails.removeAll(keepingCapacity: true)
     halves.removeAll(keepingCapacity: true)
@@ -1033,7 +1042,7 @@ private final class FruitNinjaLinuxApp {
               trails.append(TrailSegment(from: previous, to: point, life: 0.20))
               checkMenuSlice(from: previous, to: point)
               if dist > 0.048 && whooshCooldown <= 0 {
-                playSFX(whooshSFX, at: point)
+                playSFX(whooshChunk(forSpeed: dist), at: point)
                 whooshCooldown = 0.16
               }
               lastPointer = point
@@ -1052,12 +1061,18 @@ private final class FruitNinjaLinuxApp {
               ectoplasmSlashAngle = atan2(dy, dx)
               ectoplasmSlashGlow = 1.0
               if dist > 0.048 && whooshCooldown <= 0 {
-                playSFX(whooshSFX, at: point)
+                playSFX(whooshChunk(forSpeed: dist), at: point)
                 whooshCooldown = 0.16
               }
               let speedWidth = min(3.2, max(1.0, dist * 46.0))
               trails.append(TrailSegment(from: previous, to: point, life: 0.20, width: speedWidth))
-              let events = engine.slice(from: previous, to: point, isFreshFlick: freshFlick)
+              let aspect = Double(windowWidth) / max(1.0, Double(windowHeight))
+              let events = engine.slice(
+                from: previous,
+                to: point,
+                isFreshFlick: freshFlick,
+                aspectRatio: aspect
+              )
               handleEvents(events)
               lastPointer = point
             }
@@ -1591,10 +1606,45 @@ private final class FruitNinjaLinuxApp {
             large: true
           )
         )
+      case .closeCall(_, let bonus, let pos):
+        playSFX(dingSFX, at: pos)
+        callouts.append(
+          FloatingCallout(
+            text: "CLOSE CALL! +\(bonus)",
+            x: pos.x,
+            y: max(0.16, pos.y - 0.08),
+            r: 105,
+            g: 245,
+            b: 255,
+            life: 0.95,
+            large: false
+          )
+        )
+      case .pondBounce(let id, let pos):
+        splatters.append(makeSplatter(at: pos, seed: id, r: 95, g: 215, b: 255))
+        callouts.append(
+          FloatingCallout(
+            text: "BOUNCE!",
+            x: pos.x,
+            y: 0.86,
+            r: 145,
+            g: 240,
+            b: 255,
+            life: 0.65,
+            large: false
+          )
+        )
       case .waveLaunched:
         break
       }
     }
+  }
+
+  private func whooshChunk(forSpeed dist: Double) -> UnsafeMutablePointer<Mix_Chunk>? {
+    guard whooshChunks.count == 3 else { return whooshSFX }
+    if dist >= 0.11 { return whooshChunks[2] }
+    if dist >= 0.07 { return whooshChunks[1] }
+    return whooshChunks[0]
   }
 
   private func makeSplatter(at pos: Vector2, seed: Int, r: UInt8, g: UInt8, b: UInt8)
@@ -1674,12 +1724,16 @@ private final class FruitNinjaLinuxApp {
 
     for i in stride(from: trails.count - 1, through: 0, by: -1) {
       trails[i].life -= dt
-      if trails[i].life <= 0 { trails.remove(at: i) }
+      if trails[i].life <= 0 {
+        trails[i] = trails[trails.count - 1]
+        trails.removeLast()
+      }
     }
     for i in stride(from: halves.count - 1, through: 0, by: -1) {
       halves[i].life -= dt
       if halves[i].life <= 0 {
-        halves.remove(at: i)
+        halves[i] = halves[halves.count - 1]
+        halves.removeLast()
         continue
       }
       halves[i].x += halves[i].vx * dt
@@ -1689,23 +1743,33 @@ private final class FruitNinjaLinuxApp {
     }
     for i in stride(from: splatters.count - 1, through: 0, by: -1) {
       splatters[i].life -= dt
-      if splatters[i].life <= 0 { splatters.remove(at: i) }
+      if splatters[i].life <= 0 {
+        splatters[i] = splatters[splatters.count - 1]
+        splatters.removeLast()
+      }
     }
     for i in stride(from: callouts.count - 1, through: 0, by: -1) {
       callouts[i].life -= dt
       if callouts[i].life <= 0 {
-        callouts.remove(at: i)
+        callouts[i] = callouts[callouts.count - 1]
+        callouts.removeLast()
         continue
       }
       callouts[i].y -= dt * 0.08
     }
     for i in stride(from: ghostEchoes.count - 1, through: 0, by: -1) {
       ghostEchoes[i].life -= dt
-      if ghostEchoes[i].life <= 0 { ghostEchoes.remove(at: i) }
+      if ghostEchoes[i].life <= 0 {
+        ghostEchoes[i] = ghostEchoes[ghostEchoes.count - 1]
+        ghostEchoes.removeLast()
+      }
     }
     for i in stride(from: cutFlashes.count - 1, through: 0, by: -1) {
       cutFlashes[i].life -= dt
-      if cutFlashes[i].life <= 0 { cutFlashes.remove(at: i) }
+      if cutFlashes[i].life <= 0 {
+        cutFlashes[i] = cutFlashes[cutFlashes.count - 1]
+        cutFlashes.removeLast()
+      }
     }
   }
 
@@ -2023,7 +2087,7 @@ private final class FruitNinjaLinuxApp {
         scaleMultiplier: subScale,
         renderer: renderer
       )
-      let best = leaderboard.bestScore(for: button.mode)
+      let best = leaderboard.bestScore(for: button.mode, world: leaderboard.selectedDojoIndex)
       drawText(
         "BEST: \(best)",
         font: fontSmall,
@@ -2036,7 +2100,25 @@ private final class FruitNinjaLinuxApp {
       )
     }
 
-    let footerText = "FAST FLICKS PARRY BOMBS • PRESS O FOR SETTINGS • PRESS H FOR RULES"
+    let dayIndex = Int(Date().timeIntervalSince1970 / 86_400)
+    let daily = DailyChallengeSpec.forDay(dayIndex)
+    drawText(
+      daily.summary,
+      font: fontSmall,
+      x: windowWidth / 2,
+      y: windowHeight - sc(58),
+      color: SDL_Color(r: 255, g: 215, b: 95, a: 235),
+      centered: true,
+      scaleMultiplier: fittedScale(
+        for: daily.summary,
+        font: fontSmall,
+        maxWidth: windowWidth - sc(48),
+        preferred: 0.72
+      ),
+      renderer: renderer
+    )
+
+    let footerText = "FAST FLICKS PARRY HAZARDS • PRESS O FOR SETTINGS • PRESS H FOR RULES"
     drawText(
       footerText,
       font: fontSmall,
@@ -2672,6 +2754,11 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func renderHUD(renderer: OpaquePointer) {
+    if engine.soulFeverRemaining > 0 || engine.powerState.isFrenzy {
+      var topVignette = SDL_Rect(x: 0, y: 0, w: windowWidth, h: sc(126))
+      SDL_SetRenderDrawColor(renderer, 6, 4, 16, 128)
+      SDL_RenderFillRect(renderer, &topVignette)
+    }
     drawText(
       "\(engine.score)",
       font: fontScoreLarge ?? fontMedium,
@@ -3162,7 +3249,7 @@ private final class FruitNinjaLinuxApp {
 
     // Right Card: Fruit Ninja Dojo Top-5 Leaderboard with Rank Medals & Columns.
     drawText(
-      "GRAVEYARD LEADERBOARD",
+      "\(leaderboard.dojoLabel) LEADERBOARD",
       font: fontSmall,
       x: rightRect.x + rightRect.w / 2,
       y: rightRect.y + hdrH / 2,
@@ -3212,7 +3299,7 @@ private final class FruitNinjaLinuxApp {
       renderer: renderer
     )
 
-    let entries = leaderboard.entries(for: engine.mode)
+    let entries = leaderboard.entries(for: engine.mode, world: leaderboard.selectedDojoIndex)
     var highlightedCurrent = false
     for idx in 0..<5 {
       let rowTop = rightRect.y + sc(86) + Int32(idx) * sc(41)
