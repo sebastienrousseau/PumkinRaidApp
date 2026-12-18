@@ -570,7 +570,7 @@ private final class BrowserGame {
       switch (activeWorld, item.kind) {
       case (_, .bomb):
         context.fillStyle = "rgba(255,60,96,0.82)"
-      case (_, .powerUp):
+      case (_, .power):
         context.fillStyle = "rgba(100,232,255,0.85)"
       case (.snowmanDodge, .target):
         context.fillStyle = "rgba(220,245,255,0.85)"

@@ -443,13 +443,13 @@ final class GameScene: SKScene {
     switch (worldTheme, kind) {
     case (.snowmanDodge, .target): return "snowball-hd"
     case (.snowmanDodge, .bomb): return "winter-hazard-hd"
-    case (.snowmanDodge, .powerUp): return "winter-power1-hd"
+    case (.snowmanDodge, .power): return "winter-power1-hd"
     case (.uglyDuckling, .target): return "duck-target-hd"
     case (.uglyDuckling, .bomb): return "duck-hazard-hd"
-    case (.uglyDuckling, .powerUp): return "duck-power1-hd"
+    case (.uglyDuckling, .power): return "duck-power1-hd"
     case (.pumpkinRaid, .target): return "pumpkin-hd"
     case (.pumpkinRaid, .bomb): return "bomb-hd"
-    case (.pumpkinRaid, .powerUp): return "power-orb-hd"
+    case (.pumpkinRaid, .power): return "power-orb-hd"
     }
   }
 
