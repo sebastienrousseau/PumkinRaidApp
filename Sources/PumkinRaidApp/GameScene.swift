@@ -1166,6 +1166,8 @@ final class GameScene: SKScene {
     edge.lineWidth = 8
     edge.zPosition = 45
     addChild(edge)
-    edge.run(SKAction.sequence([SKAction.fadeOut(withDuration: 0.22), SKAction.removeFromParent()]))
+    edge.run(
+      SKAction.sequence([SKAction.fadeOut(withDuration: 0.22), SKAction.removeFromParent()])
+    )
   }
 }
