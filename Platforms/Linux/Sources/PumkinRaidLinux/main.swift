@@ -1060,14 +1060,14 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func dojoModalLayout() -> (card: SDL_Rect, themes: [SDL_Rect], rows: [SDL_Rect], closeBtn: SDL_Rect) {
-    let cardW = min(sc(680), windowWidth - sc(40))
-    let cardH = sc(568)
+    let cardW = min(sc(720), windowWidth - sc(40))
+    let cardH = min(sc(638), windowHeight - sc(28))
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
-    let pad = sc(24)
-    let themeGap = sc(12)
+    let pad = sc(30)
+    let themeGap = sc(14)
     let themeW = (cardW - pad * 2 - themeGap * 2) / 3
-    let themeY = card.y + sc(66)
-    let themeH = sc(104)
+    let themeY = card.y + sc(78)
+    let themeH = sc(126)
     var themes: [SDL_Rect] = []
     for t in 0..<3 {
       themes.append(SDL_Rect(x: card.x + pad + Int32(t) * (themeW + themeGap), y: themeY, w: themeW, h: themeH))
@@ -1076,12 +1076,12 @@ private final class FruitNinjaLinuxApp {
     let rowStartY = themeY + themeH + sc(16)
     for i in 0..<6 {
       rows.append(
-        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(48), w: cardW - pad * 2, h: sc(40))
+        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(48), w: cardW - pad * 2, h: sc(42))
       )
     }
-    let btnW = sc(180)
-    let btnH = sc(40)
-    let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: card.y + cardH - sc(54), w: btnW, h: btnH)
+    let btnW = sc(196)
+    let btnH = sc(44)
+    let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: card.y + cardH - sc(68), w: btnW, h: btnH)
     return (card, themes, rows, closeBtn)
   }
 
@@ -2001,15 +2001,27 @@ private final class FruitNinjaLinuxApp {
     SDL_RenderFillRect(renderer, &veil)
 
     let modal = dojoModalLayout()
-    drawDojoCard(modal.card, headerHeight: sc(52), accent: (85, 245, 165), renderer: renderer)
+    drawDojoCard(modal.card, headerHeight: sc(60), accent: (85, 245, 165), renderer: renderer)
+    if let seal = sealBannerTex {
+      var bannerRect = SDL_Rect(
+        x: modal.card.x + (modal.card.w - sc(380)) / 2,
+        y: modal.card.y + sc(22),
+        w: sc(380),
+        h: sc(38)
+      )
+      SDL_SetTextureColorMod(seal.pointer, 195, 235, 255)
+      SDL_RenderCopy(renderer, seal.pointer, nil, &bannerRect)
+      SDL_SetTextureColorMod(seal.pointer, 255, 255, 255)
+    }
     drawText(
       "SETTINGS & GAME WORLDS",
       font: fontSmall,
       x: modal.card.x + modal.card.w / 2,
-      y: modal.card.y + sc(26),
-      color: SDL_Color(r: 255, g: 222, b: 120, a: 255),
+      y: modal.card.y + sc(41),
+      color: SDL_Color(r: 255, g: 232, b: 145, a: 255),
       centered: true,
       vCentered: true,
+      scaleMultiplier: 0.90,
       renderer: renderer
     )
 
@@ -2022,34 +2034,35 @@ private final class FruitNinjaLinuxApp {
       let spec = themeSpecs[idx]
       let selected = leaderboard.selectedDojoIndex == idx
       let hovered = contains(tRect, x: mouseX, y: mouseY)
-      var r = tRect
-      SDL_SetRenderDrawColor(
-        renderer,
-        selected ? 36 : 22,
-        selected ? 32 : 16,
-        selected ? 68 : 38,
-        (selected || hovered) ? 248 : 205
+      let scale = (selected || hovered) ? 1.03 : 1.0
+      let tw = Int32((Double(tRect.w) * scale).rounded())
+      let th = Int32((Double(tRect.h) * scale).rounded())
+      var r = SDL_Rect(
+        x: tRect.x - (tw - tRect.w) / 2,
+        y: tRect.y - (th - tRect.h) / 2,
+        w: tw,
+        h: th
       )
-      SDL_RenderFillRect(renderer, &r)
-      SDL_SetRenderDrawColor(
-        renderer,
-        spec.3.0,
-        spec.3.1,
-        spec.3.2,
-        selected ? 255 : (hovered ? 210 : 105)
-      )
-      SDL_RenderDrawRect(renderer, &r)
-      if selected {
-        var inner = SDL_Rect(x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2)
-        SDL_RenderDrawRect(renderer, &inner)
+      if let cardTex = secondaryButtonTex {
+        if selected {
+          SDL_SetTextureColorMod(cardTex.pointer, spec.3.0, spec.3.1, spec.3.2)
+        } else {
+          let tint: UInt8 = hovered ? 215 : 145
+          SDL_SetTextureColorMod(cardTex.pointer, tint, tint, tint)
+        }
+        SDL_RenderCopy(renderer, cardTex.pointer, nil, &r)
+        SDL_SetTextureColorMod(cardTex.pointer, 255, 255, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, 26, 18, 44, selected ? 245 : 200)
+        SDL_RenderFillRect(renderer, &r)
       }
       if let icon = spec.2 {
         drawFit(
           icon,
           centerX: r.x + r.w / 2,
-          centerY: r.y + sc(34),
-          maxWidth: sc(52),
-          maxHeight: sc(52),
+          centerY: r.y + sc(44),
+          maxWidth: sc(66),
+          maxHeight: sc(66),
           angleDeg: 0,
           renderer: renderer
         )
@@ -2058,20 +2071,20 @@ private final class FruitNinjaLinuxApp {
         spec.0,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + sc(66),
-        color: SDL_Color(r: 255, g: 245, b: 225, a: 255),
+        y: r.y + sc(84),
+        color: SDL_Color(r: 255, g: 248, b: 228, a: 255),
         centered: true,
-        scaleMultiplier: fittedScale(for: spec.0, font: fontSmall, maxWidth: r.w - sc(12), preferred: 0.66),
+        scaleMultiplier: fittedScale(for: spec.0, font: fontSmall, maxWidth: r.w - sc(18), preferred: 0.68),
         renderer: renderer
       )
       drawText(
         selected ? "ACTIVE • \(spec.1)" : spec.1,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + sc(86),
+        y: r.y + sc(104),
         color: SDL_Color(r: spec.3.0, g: spec.3.1, b: spec.3.2, a: 255),
         centered: true,
-        scaleMultiplier: 0.56,
+        scaleMultiplier: 0.58,
         renderer: renderer
       )
     }
@@ -2108,10 +2121,11 @@ private final class FruitNinjaLinuxApp {
       let item = entries[idx]
       let hovered = contains(rowRect, x: mouseX, y: mouseY)
       var r = rowRect
-      SDL_SetRenderDrawColor(renderer, 28, 20, 48, hovered ? 245 : 205)
+      SDL_SetRenderDrawColor(renderer, 20, 14, 38, hovered ? 235 : 175)
       SDL_RenderFillRect(renderer, &r)
-      SDL_SetRenderDrawColor(renderer, item.2.0, item.2.1, item.2.2, hovered ? 255 : 130)
-      SDL_RenderDrawRect(renderer, &r)
+      var accentBar = SDL_Rect(x: r.x, y: r.y + sc(6), w: sc(4), h: r.h - sc(12))
+      SDL_SetRenderDrawColor(renderer, item.2.0, item.2.1, item.2.2, hovered ? 255 : 185)
+      SDL_RenderFillRect(renderer, &accentBar)
       drawText(
         item.0,
         font: fontSmall,
@@ -2123,42 +2137,48 @@ private final class FruitNinjaLinuxApp {
         scaleMultiplier: 0.78,
         renderer: renderer
       )
-      let pillW = item.3 ? sc(86) : sc(168)
-      var pill = SDL_Rect(x: r.x + r.w - sc(12) - pillW, y: r.y + sc(6), w: pillW, h: r.h - sc(12))
-      SDL_SetRenderDrawColor(renderer, item.2.0 / 4, item.2.1 / 4, item.2.2 / 4, 230)
-      SDL_RenderFillRect(renderer, &pill)
-      SDL_SetRenderDrawColor(renderer, item.2.0, item.2.1, item.2.2, 235)
-      SDL_RenderDrawRect(renderer, &pill)
+      let pillW = item.3 ? sc(92) : sc(178)
+      var pill = SDL_Rect(x: r.x + r.w - sc(10) - pillW, y: r.y + sc(5), w: pillW, h: r.h - sc(10))
+      if let pillTex = secondaryButtonTex {
+        SDL_SetTextureColorMod(pillTex.pointer, item.2.0, item.2.1, item.2.2)
+        SDL_RenderCopy(renderer, pillTex.pointer, nil, &pill)
+        SDL_SetTextureColorMod(pillTex.pointer, 255, 255, 255)
+      } else {
+        SDL_SetRenderDrawColor(renderer, item.2.0 / 4, item.2.1 / 4, item.2.2 / 4, 230)
+        SDL_RenderFillRect(renderer, &pill)
+      }
       drawText(
         item.1,
         font: fontSmall,
         x: pill.x + pill.w / 2,
         y: pill.y + pill.h / 2,
-        color: SDL_Color(r: item.2.0, g: item.2.1, b: item.2.2, a: 255),
+        color: SDL_Color(r: 255, g: 248, b: 235, a: 255),
         centered: true,
         vCentered: true,
-        scaleMultiplier: fittedScale(for: item.1, font: fontSmall, maxWidth: pill.w - sc(10), preferred: 0.68),
+        scaleMultiplier: fittedScale(for: item.1, font: fontSmall, maxWidth: pill.w - sc(16), preferred: 0.66),
         renderer: renderer
       )
     }
 
-    drawButton(modal.closeBtn, title: "DONE (ESC)", isPrimary: true, renderer: renderer)
     let cryptFooter = leaderboard.nextUnlockSummary()
+    let footerY = (modal.rows.last.map { $0.y + $0.h } ?? (modal.closeBtn.y - sc(20))) + sc(16)
     drawText(
       cryptFooter,
       font: fontSmall,
       x: modal.card.x + modal.card.w / 2,
-      y: modal.card.y + modal.card.h - sc(64),
-      color: SDL_Color(r: 185, g: 210, b: 245, a: 210),
+      y: footerY,
+      color: SDL_Color(r: 185, g: 215, b: 248, a: 225),
       centered: true,
+      vCentered: true,
       scaleMultiplier: fittedScale(
         for: cryptFooter,
         font: fontSmall,
-        maxWidth: modal.card.w - sc(36),
-        preferred: 0.68
+        maxWidth: modal.card.w - sc(48),
+        preferred: 0.66
       ),
       renderer: renderer
     )
+    drawButton(modal.closeBtn, title: hintLabel("DONE", key: "ESC"), isPrimary: true, renderer: renderer)
   }
 
   private func renderHowToPlayModal(renderer: OpaquePointer) {
