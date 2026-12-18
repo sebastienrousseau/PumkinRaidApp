@@ -2038,36 +2038,62 @@ private final class PumkinRaidLinuxApp {
 
   private func themePalette() -> (
     accent: (UInt8, UInt8, UInt8),
-    panelMod: (UInt8, UInt8, UInt8),
-    bannerMod: (UInt8, UInt8, UInt8),
+    panelBg: (UInt8, UInt8, UInt8),
+    panelHeader: (UInt8, UInt8, UInt8),
     cardFill: (UInt8, UInt8, UInt8),
-    primaryBtnMod: (UInt8, UInt8, UInt8)
+    primaryTop: (UInt8, UInt8, UInt8),
+    primaryBottom: (UInt8, UInt8, UInt8),
+    secondaryFill: (UInt8, UInt8, UInt8)
   ) {
     switch leaderboard.selectedDojoIndex {
     case 1:
       return (
         accent: (95, 215, 255),
-        panelMod: (185, 230, 255),
-        bannerMod: (145, 225, 255),
-        cardFill: (14, 28, 52),
-        primaryBtnMod: (120, 215, 255)
+        panelBg: (10, 22, 44),
+        panelHeader: (18, 38, 72),
+        cardFill: (16, 32, 62),
+        primaryTop: (42, 158, 232),
+        primaryBottom: (18, 96, 174),
+        secondaryFill: (20, 42, 78)
       )
     case 2:
       return (
         accent: (115, 245, 125),
-        panelMod: (205, 255, 210),
-        bannerMod: (155, 245, 165),
-        cardFill: (16, 36, 28),
-        primaryBtnMod: (140, 245, 165)
+        panelBg: (12, 30, 22),
+        panelHeader: (20, 48, 34),
+        cardFill: (18, 42, 30),
+        primaryTop: (52, 184, 92),
+        primaryBottom: (26, 126, 56),
+        secondaryFill: (24, 54, 40)
       )
     default:
       return (
-        accent: (255, 175, 65),
-        panelMod: (255, 240, 228),
-        bannerMod: (255, 205, 130),
-        cardFill: (30, 18, 44),
-        primaryBtnMod: (255, 220, 185)
+        accent: (255, 172, 58),
+        panelBg: (24, 14, 38),
+        panelHeader: (40, 22, 58),
+        cardFill: (32, 20, 50),
+        primaryTop: (235, 112, 28),
+        primaryBottom: (168, 62, 12),
+        secondaryFill: (38, 26, 62)
       )
+    }
+  }
+
+  private func drawGradientRect(
+    _ rect: SDL_Rect,
+    top: (UInt8, UInt8, UInt8),
+    bottom: (UInt8, UInt8, UInt8),
+    alpha: UInt8,
+    renderer: OpaquePointer
+  ) {
+    let h = max(1, rect.h)
+    for dy in 0..<h {
+      let t = Double(dy) / Double(max(1, h - 1))
+      let r = UInt8(Double(top.0) + (Double(bottom.0) - Double(top.0)) * t)
+      let g = UInt8(Double(top.1) + (Double(bottom.1) - Double(top.1)) * t)
+      let b = UInt8(Double(top.2) + (Double(bottom.2) - Double(top.2)) * t)
+      SDL_SetRenderDrawColor(renderer, r, g, b, alpha)
+      SDL_RenderDrawLine(renderer, rect.x, rect.y + dy, rect.x + rect.w - 1, rect.y + dy)
     }
   }
 
@@ -2085,17 +2111,21 @@ private final class PumkinRaidLinuxApp {
     drawDojoCard(card, headerHeight: sc(64), accent: accent, renderer: renderer)
     let bannerW = min(sc(430), card.w - sc(110))
     let bannerH = sc(40)
-    if let seal = sealBannerTex {
-      let bannerRect = SDL_Rect(
-        x: card.x + (card.w - bannerW) / 2,
-        y: card.y + sc(22),
-        w: bannerW,
-        h: bannerH
-      )
-      SDL_SetTextureColorMod(seal.pointer, pal.bannerMod.0, pal.bannerMod.1, pal.bannerMod.2)
-      drawThreeSliceH(seal, into: bannerRect, renderer: renderer)
-      SDL_SetTextureColorMod(seal.pointer, 255, 255, 255)
-    }
+    var bannerRect = SDL_Rect(
+      x: card.x + (card.w - bannerW) / 2,
+      y: card.y + sc(22),
+      w: bannerW,
+      h: bannerH
+    )
+    drawGradientRect(
+      bannerRect,
+      top: pal.primaryTop,
+      bottom: pal.primaryBottom,
+      alpha: 245,
+      renderer: renderer
+    )
+    SDL_SetRenderDrawColor(renderer, pal.accent.0, pal.accent.1, pal.accent.2, 235)
+    SDL_RenderDrawRect(renderer, &bannerRect)
     drawText(
       title,
       font: fontSmall,
@@ -2225,19 +2255,17 @@ private final class PumkinRaidLinuxApp {
         w: tw,
         h: th
       )
-      if let cardTex = secondaryButtonTex {
-        if selected {
-          SDL_SetTextureColorMod(cardTex.pointer, spec.3.0, spec.3.1, spec.3.2)
-        } else {
-          let tint: UInt8 = hovered ? 215 : 145
-          SDL_SetTextureColorMod(cardTex.pointer, tint, tint, tint)
-        }
-        drawNineSlice(cardTex, into: r, cornerDest: sc(14), renderer: renderer)
-        SDL_SetTextureColorMod(cardTex.pointer, 255, 255, 255)
-      } else {
-        SDL_SetRenderDrawColor(renderer, 26, 18, 44, selected ? 245 : 200)
-        SDL_RenderFillRect(renderer, &r)
-      }
+      let pal = themePalette()
+      drawGradientRect(
+        r,
+        top: selected ? pal.panelHeader : pal.cardFill,
+        bottom: pal.panelBg,
+        alpha: selected ? 245 : 220,
+        renderer: renderer
+      )
+      let bCol = selected ? spec.3 : (hovered ? pal.accent : (82, 96, 132))
+      SDL_SetRenderDrawColor(renderer, bCol.0, bCol.1, bCol.2, selected ? 245 : 165)
+      SDL_RenderDrawRect(renderer, &r)
       if let icon = spec.2 {
         let iconMax = min(sc(62), r.h * 46 / 100)
         drawFit(
@@ -2345,14 +2373,22 @@ private final class PumkinRaidLinuxApp {
       )
       let pillW = item.3 ? sc(86) : sc(184)
       var pill = SDL_Rect(x: r.x + r.w - sc(10) - pillW, y: r.y + sc(5), w: pillW, h: r.h - sc(10))
-      if let pillTex = secondaryButtonTex {
-        SDL_SetTextureColorMod(pillTex.pointer, item.2.0, item.2.1, item.2.2)
-        drawThreeSliceH(pillTex, into: pill, renderer: renderer)
-        SDL_SetTextureColorMod(pillTex.pointer, 255, 255, 255)
-      } else {
-        SDL_SetRenderDrawColor(renderer, item.2.0 / 4, item.2.1 / 4, item.2.2 / 4, 230)
-        SDL_RenderFillRect(renderer, &pill)
-      }
+      let activePill = item.1 == "ON" || !item.3
+      drawGradientRect(
+        pill,
+        top: activePill ? pal.primaryTop : pal.secondaryFill,
+        bottom: activePill ? pal.primaryBottom : pal.panelBg,
+        alpha: 240,
+        renderer: renderer
+      )
+      SDL_SetRenderDrawColor(
+        renderer,
+        activePill ? pal.accent.0 : 96,
+        activePill ? pal.accent.1 : 112,
+        activePill ? pal.accent.2 : 148,
+        activePill ? 235 : 165
+      )
+      SDL_RenderDrawRect(renderer, &pill)
       drawText(
         item.1,
         font: fontSmall,
@@ -3049,40 +3085,49 @@ private final class PumkinRaidLinuxApp {
     let scale = hovered ? 1.04 : 1.0
     let drawW = Int32((Double(rect.w) * scale).rounded())
     let drawH = Int32((Double(rect.h) * scale).rounded())
-    let r = SDL_Rect(
+    var r = SDL_Rect(
       x: rect.x - (drawW - rect.w) / 2,
       y: rect.y - (drawH - rect.h) / 2,
       w: drawW,
       h: drawH
     )
-    if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
-      let mod: Double = hovered ? 1.0 : 0.89
-      let tint = isPrimary ? themePalette().primaryBtnMod : (255, 255, 255)
-      SDL_SetTextureColorMod(
-        tex.pointer,
-        UInt8(Double(tint.0) * mod),
-        UInt8(Double(tint.1) * mod),
-        UInt8(Double(tint.2) * mod)
+    let pal = themePalette()
+    let brighten: ((UInt8, UInt8, UInt8)) -> (UInt8, UInt8, UInt8) = { c in
+      hovered ? (min(255, c.0 &+ 24), min(255, c.1 &+ 24), min(255, c.2 &+ 24)) : c
+    }
+    if isPrimary {
+      drawGradientRect(
+        r,
+        top: brighten(pal.primaryTop),
+        bottom: brighten(pal.primaryBottom),
+        alpha: 245,
+        renderer: renderer
       )
-      drawThreeSliceH(tex, into: r, renderer: renderer)
-      SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
+      SDL_SetRenderDrawColor(renderer, pal.accent.0, pal.accent.1, pal.accent.2, hovered ? 255 : 220)
+      SDL_RenderDrawRect(renderer, &r)
     } else {
-      var fillR = r
+      drawGradientRect(
+        r,
+        top: brighten(pal.secondaryFill),
+        bottom: brighten(pal.panelBg),
+        alpha: 235,
+        renderer: renderer
+      )
       SDL_SetRenderDrawColor(
         renderer,
-        isPrimary ? 210 : 48,
-        isPrimary ? 105 : 36,
-        isPrimary ? 28 : 68,
-        240
+        pal.accent.0,
+        pal.accent.1,
+        pal.accent.2,
+        hovered ? 225 : 135
       )
-      SDL_RenderFillRect(renderer, &fillR)
+      SDL_RenderDrawRect(renderer, &r)
     }
     drawText(
       title,
       font: fontSmall,
       x: rect.x + rect.w / 2,
       y: rect.y + rect.h / 2,
-      color: SDL_Color(r: 255, g: 245, b: 225, a: 255),
+      color: SDL_Color(r: 255, g: 248, b: 232, a: 255),
       centered: true,
       vCentered: true,
       scaleMultiplier: 0.78,
@@ -3096,25 +3141,28 @@ private final class PumkinRaidLinuxApp {
     accent: (UInt8, UInt8, UInt8),
     renderer: OpaquePointer
   ) {
-    var bg = rect
-    if let panel = panelTex {
-      let pm = themePalette().panelMod
-      SDL_SetTextureColorMod(panel.pointer, pm.0, pm.1, pm.2)
-      drawNineSlice(panel, into: rect, cornerDest: sc(46), renderer: renderer)
-      SDL_SetTextureColorMod(panel.pointer, 255, 255, 255)
-      return
-    }
-    var shadow = SDL_Rect(x: rect.x + 6, y: rect.y + 8, w: rect.w, h: rect.h)
-    SDL_SetRenderDrawColor(renderer, 4, 2, 10, 145)
+    let pal = themePalette()
+    var shadow = SDL_Rect(x: rect.x + sc(6), y: rect.y + sc(8), w: rect.w, h: rect.h)
+    SDL_SetRenderDrawColor(renderer, 4, 2, 10, 150)
     SDL_RenderFillRect(renderer, &shadow)
-    SDL_SetRenderDrawColor(renderer, 20, 14, 30, 242)
+    var bg = rect
+    SDL_SetRenderDrawColor(renderer, pal.panelBg.0, pal.panelBg.1, pal.panelBg.2, 245)
     SDL_RenderFillRect(renderer, &bg)
-    var header = SDL_Rect(x: rect.x, y: rect.y, w: rect.w, h: headerHeight)
-    SDL_SetRenderDrawColor(renderer, 34, 24, 52, 255)
-    SDL_RenderFillRect(renderer, &header)
+    let header = SDL_Rect(x: rect.x, y: rect.y, w: rect.w, h: headerHeight)
+    drawGradientRect(header, top: pal.panelHeader, bottom: pal.panelBg, alpha: 245, renderer: renderer)
     var outer = rect
     SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 235)
     SDL_RenderDrawRect(renderer, &outer)
+    var inner = SDL_Rect(x: rect.x + 2, y: rect.y + 2, w: rect.w - 4, h: rect.h - 4)
+    SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 110)
+    SDL_RenderDrawRect(renderer, &inner)
+    let rivetR = sc(5)
+    let inset = sc(16)
+    SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 235)
+    fillCircle(renderer: renderer, cx: rect.x + inset, cy: rect.y + inset, radius: rivetR)
+    fillCircle(renderer: renderer, cx: rect.x + rect.w - inset, cy: rect.y + inset, radius: rivetR)
+    fillCircle(renderer: renderer, cx: rect.x + inset, cy: rect.y + rect.h - inset, radius: rivetR)
+    fillCircle(renderer: renderer, cx: rect.x + rect.w - inset, cy: rect.y + rect.h - inset, radius: rivetR)
   }
 
   private func dojoRank(for score: Int) -> (title: String, nextTarget: Int) {
@@ -3135,55 +3183,23 @@ private final class PumkinRaidLinuxApp {
     let cardW = min(sc(420), windowWidth - sc(48))
     let cardH = sc(290)
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
-    drawDojoCard(card, headerHeight: sc(52), accent: (255, 178, 58), renderer: renderer)
+    let pal = themePalette()
+    drawDojoCard(card, headerHeight: sc(52), accent: pal.accent, renderer: renderer)
     drawText(
       "PAUSED",
       font: fontMedium,
       x: card.x + card.w / 2,
       y: card.y + sc(26),
-      color: SDL_Color(r: 255, g: 222, b: 120, a: 255),
+      color: SDL_Color(r: pal.accent.0, g: pal.accent.1, b: pal.accent.2, a: 255),
       centered: true,
       vCentered: true,
       renderer: renderer
     )
 
     let rects = pauseButtonRects()
-    let items: [(SDL_Rect, String, Bool)] = [
-      (rects.resume, "RESUME (P)", true),
-      (rects.restart, "RESTART (R)", false),
-      (rects.menu, "MAIN MENU (Q)", false),
-    ]
-    for (rect, label, isPrimary) in items {
-      let hovered = contains(rect, x: mouseX, y: mouseY)
-      if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
-        let mod: UInt8 = hovered ? 255 : 225
-        SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
-        drawFit(
-          tex,
-          centerX: rect.x + rect.w / 2,
-          centerY: rect.y + rect.h / 2,
-          maxWidth: rect.w,
-          maxHeight: rect.h,
-          angleDeg: 0,
-          renderer: renderer
-        )
-        SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
-      } else {
-        var r = rect
-        SDL_SetRenderDrawColor(renderer, isPrimary ? 210 : 48, isPrimary ? 105 : 36, isPrimary ? 28 : 68, 240)
-        SDL_RenderFillRect(renderer, &r)
-      }
-      drawText(
-        label,
-        font: fontSmall,
-        x: rect.x + rect.w / 2,
-        y: rect.y + rect.h / 2,
-        color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
-        centered: true,
-        vCentered: true,
-        renderer: renderer
-      )
-    }
+    drawButton(rects.resume, title: "RESUME (P)", isPrimary: true, renderer: renderer)
+    drawButton(rects.restart, title: "RESTART (R)", isPrimary: false, renderer: renderer)
+    drawButton(rects.menu, title: "MAIN MENU (Q)", isPrimary: false, renderer: renderer)
   }
 
   private func renderGameOver(renderer: OpaquePointer) {
@@ -3586,66 +3602,8 @@ private final class PumkinRaidLinuxApp {
       )
     }
 
-    let rects = layout
-    let playHover = contains(rects.play, x: mouseX, y: mouseY)
-    if let primary = primaryButtonTex {
-      let mod: UInt8 = playHover ? 255 : 230
-      SDL_SetTextureColorMod(primary.pointer, mod, mod, mod)
-      drawFit(
-        primary,
-        centerX: rects.play.x + rects.play.w / 2,
-        centerY: rects.play.y + rects.play.h / 2,
-        maxWidth: rects.play.w,
-        maxHeight: rects.play.h,
-        angleDeg: 0,
-        renderer: renderer
-      )
-      SDL_SetTextureColorMod(primary.pointer, 255, 255, 255)
-    } else {
-      var p = rects.play
-      SDL_SetRenderDrawColor(renderer, 220, 110, 28, 240)
-      SDL_RenderFillRect(renderer, &p)
-    }
-    drawText(
-      "PLAY AGAIN",
-      font: fontSmall,
-      x: rects.play.x + rects.play.w / 2,
-      y: rects.play.y + rects.play.h / 2,
-      color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
-      centered: true,
-      vCentered: true,
-      renderer: renderer
-    )
-
-    let modesHover = contains(rects.modes, x: mouseX, y: mouseY)
-    if let secondary = secondaryButtonTex {
-      let mod: UInt8 = modesHover ? 255 : 225
-      SDL_SetTextureColorMod(secondary.pointer, mod, mod, mod)
-      drawFit(
-        secondary,
-        centerX: rects.modes.x + rects.modes.w / 2,
-        centerY: rects.modes.y + rects.modes.h / 2,
-        maxWidth: rects.modes.w,
-        maxHeight: rects.modes.h,
-        angleDeg: 0,
-        renderer: renderer
-      )
-      SDL_SetTextureColorMod(secondary.pointer, 255, 255, 255)
-    } else {
-      var m = rects.modes
-      SDL_SetRenderDrawColor(renderer, 52, 38, 72, 240)
-      SDL_RenderFillRect(renderer, &m)
-    }
-    drawText(
-      "MAIN MENU",
-      font: fontSmall,
-      x: rects.modes.x + rects.modes.w / 2,
-      y: rects.modes.y + rects.modes.h / 2,
-      color: SDL_Color(r: 255, g: 255, b: 255, a: 255),
-      centered: true,
-      vCentered: true,
-      renderer: renderer
-    )
+    drawButton(layout.play, title: "PLAY AGAIN", isPrimary: true, renderer: renderer)
+    drawButton(layout.modes, title: "MAIN MENU", isPrimary: false, renderer: renderer)
   }
 
   /// Aspect-fill (`cover`) rendering — crops cleanly instead of squishing/stretching.
