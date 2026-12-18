@@ -6,262 +6,6 @@ import Foundation
 import GameEngineLib
 import SwiftCore
 
-private enum AppScreen {
-  case menu
-  case playing
-  case gameOver
-}
-
-private struct ManagedTexture {
-  let pointer: OpaquePointer
-  let width: Int32
-  let height: Int32
-
-  var aspect: Double {
-    guard height > 0 else { return 1.0 }
-    return Double(width) / Double(height)
-  }
-}
-
-private struct TrailSegment {
-  let from: Vector2
-  let to: Vector2
-  var life: Double
-  var width: Double = 1.0
-}
-
-private struct GhostEcho {
-  let x: Double
-  let y: Double
-  let tilt: Double
-  var life: Double
-}
-
-private struct CutFlash {
-  let x: Double
-  let y: Double
-  let angle: Double
-  var life: Double
-}
-
-private struct SplitHalf {
-  let variant: Int
-  var x: Double
-  var y: Double
-  var vx: Double
-  var vy: Double
-  var rotation: Double
-  let spin: Double
-  var life: Double
-}
-
-private struct SplatterDrop {
-  let dx: Double
-  let dy: Double
-  let radiusScale: Double
-}
-
-private struct SplatterDecal {
-  let x: Double
-  let y: Double
-  let radius: Double
-  let r: UInt8
-  let g: UInt8
-  let b: UInt8
-  let drops: [SplatterDrop]
-  var life: Double
-}
-
-private struct FloatingCallout {
-  let text: String
-  var x: Double
-  var y: Double
-  let r: UInt8
-  let g: UInt8
-  let b: UInt8
-  var life: Double
-  let large: Bool
-}
-
-private struct ButtonRect {
-  let mode: FruitNinjaMode
-  let rect: SDL_Rect
-  let title: String
-  let subtitle: String
-}
-
-private struct ScoreEntry: Codable, Equatable {
-  let score: Int
-  let sliced: Int
-  let combo: Int
-}
-
-private struct LeaderboardStore: Codable {
-  var modes: [String: [ScoreEntry]] = [:]
-  var totalSliced: Int = 0
-  var totalParries: Int = 0
-  var bestBlitz: Int = 0
-  var selectedBladeIndex: Int = 0
-  var selectedDojoIndex: Int = 0
-  var hoverSliceEnabled: Bool = false
-  var reducedShake: Bool = false
-  var highContrastMode: Bool = false
-
-  enum CodingKeys: String, CodingKey {
-    case modes, totalSliced, totalParries, bestBlitz
-    case selectedBladeIndex, selectedDojoIndex
-    case hoverSliceEnabled, reducedShake, highContrastMode
-  }
-
-  init() {}
-
-  init(from decoder: Decoder) throws {
-    let c = try decoder.container(keyedBy: CodingKeys.self)
-    modes = (try? c.decode([String: [ScoreEntry]].self, forKey: .modes)) ?? [:]
-    totalSliced = (try? c.decode(Int.self, forKey: .totalSliced)) ?? 0
-    totalParries = (try? c.decode(Int.self, forKey: .totalParries)) ?? 0
-    bestBlitz = (try? c.decode(Int.self, forKey: .bestBlitz)) ?? 0
-    selectedBladeIndex = (try? c.decode(Int.self, forKey: .selectedBladeIndex)) ?? 0
-    selectedDojoIndex = min(2, max(0, (try? c.decode(Int.self, forKey: .selectedDojoIndex)) ?? 0))
-    hoverSliceEnabled = (try? c.decode(Bool.self, forKey: .hoverSliceEnabled)) ?? false
-    reducedShake = (try? c.decode(Bool.self, forKey: .reducedShake)) ?? false
-    highContrastMode = (try? c.decode(Bool.self, forKey: .highContrastMode)) ?? false
-  }
-
-  static func key(for mode: FruitNinjaMode, world: Int = 0) -> String {
-    let m: String
-    switch mode {
-    case .classic: m = "classic"
-    case .zen: m = "zen"
-    case .arcade: m = "arcade"
-    }
-    return world <= 0 ? m : "w\(world)_\(m)"
-  }
-
-  func bestScore(for mode: FruitNinjaMode, world: Int = 0) -> Int {
-    modes[Self.key(for: mode, world: world)]?.first?.score ?? 0
-  }
-
-  func entries(for mode: FruitNinjaMode, world: Int = 0) -> [ScoreEntry] {
-    modes[Self.key(for: mode, world: world)] ?? []
-  }
-
-  func isBladeUnlocked(_ index: Int) -> Bool {
-    let thresholds = [0, 30, 80, 150]
-    guard index >= 0 && index < thresholds.count else { return false }
-    return totalSliced >= thresholds[index] || (index == 1 && totalParries >= 1)
-  }
-
-  func isDojoUnlocked(_ index: Int) -> Bool {
-    index >= 0 && index < 3
-  }
-
-  var currentBlade: BladeStyle {
-    let all = BladeStyle.allCases
-    let idx = max(0, min(all.count - 1, selectedBladeIndex))
-    return isBladeUnlocked(idx) ? all[idx] : .classic
-  }
-
-  var currentDojo: DojoTheme {
-    let all = DojoTheme.allCases
-    let idx = max(0, min(all.count - 1, selectedDojoIndex))
-    return isDojoUnlocked(idx) ? all[idx] : .graveyardMoon
-  }
-
-  var bladeAccent: (UInt8, UInt8, UInt8) {
-    switch currentBlade {
-    case .classic: (55, 245, 165)
-    case .moonlightEdge: (110, 225, 255)
-    case .emberKatana: (255, 155, 55)
-    case .spiritFan: (205, 130, 255)
-    }
-  }
-
-  var bladeLabel: String {
-    switch currentBlade {
-    case .classic: "SPECTRAL TRAIL"
-    case .moonlightEdge: "MOONLIGHT TRAIL"
-    case .emberKatana: "EMBER TRAIL"
-    case .spiritFan: "SPIRIT TRAIL"
-    }
-  }
-
-  var dojoLabel: String {
-    switch selectedDojoIndex {
-    case 1: "SNOWMAN DODGE"
-    case 2: "UGLY DUCKLING"
-    default: "PUMPKIN RAID"
-    }
-  }
-
-  var hauntTint: (UInt8, UInt8, UInt8) {
-    (255, 255, 255)
-  }
-
-  mutating func cycleBlade() {
-    let count = BladeStyle.allCases.count
-    for step in 1...count {
-      let candidate = (selectedBladeIndex + step) % count
-      if isBladeUnlocked(candidate) {
-        selectedBladeIndex = candidate
-        return
-      }
-    }
-  }
-
-  mutating func cycleDojo() {
-    let count = 3
-    for step in 1...count {
-      let candidate = (selectedDojoIndex + step) % count
-      if isDojoUnlocked(candidate) {
-        selectedDojoIndex = candidate
-        return
-      }
-    }
-  }
-
-  func nextUnlockSummary() -> String {
-    let bladeTargets: [(Int, String)] = [
-      (30, "MOONLIGHT TRAIL"), (80, "EMBER TRAIL"), (150, "SPIRIT TRAIL"),
-    ]
-    for (req, name) in bladeTargets where totalSliced < req {
-      return "NEXT UNLOCK: \(req - totalSliced) SLICES -> \(name)"
-    }
-    return "ALL TRAILS & THEMES UNLOCKED!"
-  }
-
-  func missionProgressLine() -> String {
-    let m1 = modes.values.flatMap { $0 }.contains { $0.combo >= 3 } ? "DONE" : "0/1"
-    let m2 = totalParries >= 1 ? "DONE" : "0/1"
-    let m3 = bestBlitz >= 2 ? "DONE" : "0/1"
-    return "MISSIONS: 3X COMBO [\(m1)] • PARRY BOMB [\(m2)] • BLITZ [\(m3)]"
-  }
-
-  mutating func record(
-    mode: FruitNinjaMode,
-    world: Int = 0,
-    score: Int,
-    sliced: Int,
-    combo: Int,
-    parries: Int,
-    blitz: Int
-  ) -> Bool {
-    let key = Self.key(for: mode, world: world)
-    let prevBest = bestScore(for: mode, world: world)
-    totalSliced += sliced
-    totalParries += parries
-    bestBlitz = max(bestBlitz, blitz)
-    var list = modes[key] ?? []
-    list.append(ScoreEntry(score: score, sliced: sliced, combo: combo))
-    list.sort {
-      if $0.score != $1.score { return $0.score > $1.score }
-      return $0.combo > $1.combo
-    }
-    modes[key] = Array(list.prefix(5))
-    return score > 0 && score > prevBest
-  }
-}
-
 private final class FruitNinjaLinuxApp {
   private var window: OpaquePointer?
   private var renderer: OpaquePointer?
@@ -334,6 +78,9 @@ private final class FruitNinjaLinuxApp {
   private var showHowToPlay = false
   private var showDojoModal = false
   private var gameOverClock = 0.0
+  private var lastInputDevice: InputDevice = .pointer
+  private var didTelegraphSoulCharge = false
+  private var droplets: [SliceDroplet] = []
   private var windowWidth: Int32 = 1_120
   private var windowHeight: Int32 = 720
   private var screen: AppScreen = .menu
@@ -884,6 +631,8 @@ private final class FruitNinjaLinuxApp {
     cutFlashes.removeAll(keepingCapacity: true)
     ghostEchoCooldown = 0
     showedFirstBombTip = false
+    didTelegraphSoulCharge = false
+    droplets.removeAll(keepingCapacity: true)
     hitStopRemaining = 0
     shakeRemaining = 0
     pointerDown = false
@@ -909,6 +658,7 @@ private final class FruitNinjaLinuxApp {
   private func updateGamepadInput(dt: Double) {
     let mag = hypot(padAxisX, padAxisY)
     guard mag > 0.16 else { return }
+    lastInputDevice = .gamepad
     let speed = 1.35
     let next = Vector2(
       x: min(0.98, max(0.02, padCursor.x + padAxisX * speed * dt)),
@@ -976,6 +726,7 @@ private final class FruitNinjaLinuxApp {
           setPaused(true)
         }
       case SDL_KEYDOWN:
+        lastInputDevice = .keyboard
         handleKey(event.key.keysym.sym)
       case SDL_CONTROLLERDEVICEADDED:
         if gameController == nil {
@@ -1004,6 +755,7 @@ private final class FruitNinjaLinuxApp {
           padSlashing = false
         }
       case SDL_MOUSEBUTTONDOWN:
+        lastInputDevice = .pointer
         if event.button.button == UInt8(SDL_BUTTON_LEFT) {
           let x = event.button.x
           let y = event.button.y
@@ -1392,6 +1144,7 @@ private final class FruitNinjaLinuxApp {
           case 2: splatCol = (110, 225, 95)
           default: splatCol = (255, 132, 28)
           }
+          spawnDroplets(at: pos, cutAngle: angle, color: splatCol)
           splatters.append(makeSplatter(at: pos, seed: id, r: splatCol.0, g: splatCol.1, b: splatCol.2))
         }
       case .bossHit(_, let remainingHP, let pos):
@@ -1634,10 +1387,50 @@ private final class FruitNinjaLinuxApp {
             large: false
           )
         )
+      case .bossSplit(_, let pos):
+        playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
+        triggerShake(intensity: 8.5, duration: 0.25)
+        callouts.append(
+          FloatingCallout(
+            text: "TRIPLE SPLIT!",
+            x: pos.x,
+            y: max(0.16, pos.y - 0.10),
+            r: 255,
+            g: 175,
+            b: 55,
+            life: 1.0,
+            large: true
+          )
+        )
       case .waveLaunched:
         break
       }
     }
+  }
+
+  private func spawnDroplets(at pos: Vector2, cutAngle: Double, color: (UInt8, UInt8, UInt8)) {
+    for i in 0..<5 {
+      let spread = (Double(i) - 2.0) * 0.22
+      let a = cutAngle + spread
+      let speed = 0.28 + Double(i % 3) * 0.14
+      droplets.append(
+        SliceDroplet(
+          x: pos.x,
+          y: pos.y,
+          vx: cos(a) * speed,
+          vy: sin(a) * speed - 0.12,
+          radius: Double(3 + (i % 3)),
+          r: color.0,
+          g: color.1,
+          b: color.2,
+          life: 0.45
+        )
+      )
+    }
+  }
+
+  private func hintLabel(_ base: String, key: String) -> String {
+    lastInputDevice == .keyboard ? "\(base) (\(key))" : base
   }
 
   private func whooshChunk(forSpeed dist: Double) -> UnsafeMutablePointer<Mix_Chunk>? {
@@ -1697,6 +1490,12 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func updateEffects(dt: Double) {
+    if screen == .playing, engine.soulCharge >= 0.80, engine.soulFeverRemaining <= 0, !didTelegraphSoulCharge {
+      didTelegraphSoulCharge = true
+      playSFX(comboChimeChunks.first ?? dingSFX)
+    } else if engine.soulCharge < 0.2 {
+      didTelegraphSoulCharge = false
+    }
     if screen == .playing, engine.soulFeverRemaining > 0 {
       ghostEchoCooldown -= dt
       if ghostEchoCooldown <= 0 {
@@ -1770,6 +1569,17 @@ private final class FruitNinjaLinuxApp {
         cutFlashes[i] = cutFlashes[cutFlashes.count - 1]
         cutFlashes.removeLast()
       }
+    }
+    for i in stride(from: droplets.count - 1, through: 0, by: -1) {
+      droplets[i].life -= dt
+      if droplets[i].life <= 0 {
+        droplets[i] = droplets[droplets.count - 1]
+        droplets.removeLast()
+        continue
+      }
+      droplets[i].x += droplets[i].vx * dt
+      droplets[i].y += droplets[i].vy * dt
+      droplets[i].vy += 1.25 * dt
     }
   }
 
@@ -1914,8 +1724,8 @@ private final class FruitNinjaLinuxApp {
 
     // Clean textured Crypt & Rules pills in top-right (zero debug wireframe clutter).
     let utils = menuUtilityRects()
-    drawButton(utils.dojo, title: "SETTINGS (O)", isPrimary: false, renderer: renderer)
-    drawButton(utils.help, title: "HOW TO PLAY (H)", isPrimary: false, renderer: renderer)
+    drawButton(utils.dojo, title: hintLabel("SETTINGS", key: "O"), isPrimary: false, renderer: renderer)
+    drawButton(utils.help, title: hintLabel("HOW TO PLAY", key: "H"), isPrimary: false, renderer: renderer)
 
     // Theme-specific hero (Ghost + Ectoplasm Sword in Halloween; Snowman in Winter; Duckling in Spring).
     let buttons = menuButtons()
@@ -2102,15 +1912,20 @@ private final class FruitNinjaLinuxApp {
 
     let dayIndex = Int(Date().timeIntervalSince1970 / 86_400)
     let daily = DailyChallengeSpec.forDay(dayIndex)
+    let dailyDone = leaderboard.completedDailyDayIndex == dayIndex
+    let dailyText =
+      dailyDone
+      ? "DAILY CHALLENGE DONE! STREAK x\(max(1, leaderboard.dailyStreak))"
+      : daily.summary
     drawText(
-      daily.summary,
+      dailyText,
       font: fontSmall,
       x: windowWidth / 2,
       y: windowHeight - sc(58),
-      color: SDL_Color(r: 255, g: 215, b: 95, a: 235),
+      color: dailyDone ? SDL_Color(r: 95, g: 245, b: 165, a: 245) : SDL_Color(r: 255, g: 215, b: 95, a: 235),
       centered: true,
       scaleMultiplier: fittedScale(
-        for: daily.summary,
+        for: dailyText,
         font: fontSmall,
         maxWidth: windowWidth - sc(48),
         preferred: 0.72
@@ -2244,22 +2059,22 @@ private final class FruitNinjaLinuxApp {
     }
 
     let entries: [(String, String, (UInt8, UInt8, UInt8), Bool)] = [
-      ("SWIPE TRAIL (B)", leaderboard.bladeLabel, leaderboard.bladeAccent, false),
-      ("SOUND & MUSIC (M)", isMuted ? "MUTED" : "ON", isMuted ? (255, 95, 95) : (85, 245, 165), true),
+      (hintLabel("SWIPE TRAIL", key: "B"), leaderboard.bladeLabel, leaderboard.bladeAccent, false),
+      (hintLabel("SOUND & MUSIC", key: "M"), isMuted ? "MUTED" : "ON", isMuted ? (255, 95, 95) : (85, 245, 165), true),
       (
-        "HOVER-TO-SLICE (C)",
+        hintLabel("HOVER-TO-SLICE", key: "C"),
         leaderboard.hoverSliceEnabled ? "ON" : "OFF",
         leaderboard.hoverSliceEnabled ? (85, 245, 165) : (165, 185, 215),
         true
       ),
       (
-        "HIGH-CONTRAST HAZARDS (X)",
+        hintLabel("HIGH-CONTRAST HAZARDS", key: "X"),
         leaderboard.highContrastMode ? "ON" : "OFF",
         leaderboard.highContrastMode ? (110, 225, 255) : (165, 185, 215),
         true
       ),
       (
-        "REDUCED SCREEN SHAKE (V)",
+        hintLabel("REDUCED SCREEN SHAKE", key: "V"),
         leaderboard.reducedShake ? "ON" : "OFF",
         leaderboard.reducedShake ? (110, 225, 255) : (165, 185, 215),
         true
@@ -2601,6 +2416,18 @@ private final class FruitNinjaLinuxApp {
       }
     }
 
+    // Directional slice droplets along cutAngle.
+    for drop in droplets {
+      let alpha = UInt8(min(255, max(0, Int(drop.life / 0.45 * 255))))
+      SDL_SetRenderDrawColor(renderer, drop.r, drop.g, drop.b, alpha)
+      fillCircle(
+        renderer: renderer,
+        cx: Int32(drop.x * w) + shakeX,
+        cy: Int32(drop.y * h) + shakeY,
+        radius: Int32(drop.radius.rounded())
+      )
+    }
+
     // Flying split halves & parried bombs (aspect-fit).
     for half in halves {
       let alpha = UInt8(min(255, max(0, Int(half.life / 0.95 * 255))))
@@ -2719,6 +2546,12 @@ private final class FruitNinjaLinuxApp {
     }
 
     // Glowing multi-layer velocity-tapered blade trail tinted by equipped BladeStyle.
+    if lastInputDevice == .gamepad {
+      let rx = Int32(padCursor.x * w) + shakeX
+      let ry = Int32(padCursor.y * h) + shakeY
+      SDL_SetRenderDrawColor(renderer, 110, 245, 255, 200)
+      drawCircleOutline(renderer: renderer, cx: rx, cy: ry, radius: sc(18), thickness: 2)
+    }
     let accent = leaderboard.bladeAccent
     for seg in trails {
       let ratio = seg.life / 0.20
