@@ -2034,7 +2034,7 @@ private final class PumkinRaidLinuxApp {
 
     let cardW = min(sc(760), windowWidth - sc(40))
     let cardH = min(sc(580), windowHeight - sc(32))
-    let card = SDL_Rect(
+    var card = SDL_Rect(
       x: (windowWidth - cardW) / 2,
       y: (windowHeight - cardH) / 2,
       w: cardW,
