@@ -79,9 +79,9 @@ final class AudioManager {
   }
 
   /// Plays a pitch-scaled chime as combos climb using SwiftCoreWave.PitchScale.
-  func playComboChime(combo: Int, enabled: Bool) {
+  func playComboChime(combo: Int, enabled: Bool, normalizedX: Double? = nil) {
     let rate = PitchScale.pentatonic.playbackRate(forStep: combo)
-    play("ding", enabled: enabled, rateOverride: rate)
+    play("ding", enabled: enabled, normalizedX: normalizedX, rateOverride: rate)
   }
 
   func stopMusic() {
@@ -135,7 +135,8 @@ final class AudioManager {
       player.enableRate = true
       player.rate = rateOverride ?? [0.96, 1, 1.04][variationCounter % 3]
       if let nx = normalizedX {
-        player.pan = Float(min(1.0, max(-1.0, (nx - 0.5) * 1.8)))
+        let gains = StereoPanGain.constantPowerGains(normalizedX: nx)
+        player.pan = min(1.0, max(-1.0, gains.right - gains.left))
       }
       player.volume = 0.94
       player.prepareToPlay()

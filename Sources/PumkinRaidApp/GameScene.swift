@@ -875,8 +875,24 @@ final class GameScene: SKScene {
             aspectRatio: ratio
           )
           for event in sliceEvents {
-            if case .combo(let count, _, _) = event {
-              AudioManager.shared.playComboChime(combo: count, enabled: settings.effectsEnabled)
+            switch event {
+            case .combo(let count, _, let pos):
+              AudioManager.shared.playComboChime(
+                combo: count,
+                enabled: settings.effectsEnabled,
+                normalizedX: pos.x
+              )
+              flashArenaEdge(color: .yellow)
+            case .bombParried(_, _, let pos):
+              AudioManager.shared.play(
+                "ding",
+                enabled: settings.effectsEnabled,
+                normalizedX: pos.x,
+                rateOverride: 1.4
+              )
+              flashArenaEdge(color: .cyan)
+            default:
+              break
             }
           }
         }
@@ -1141,4 +1157,15 @@ final class GameScene: SKScene {
         at: convertPoint(fromView: viewPoint), timestamp: ProcessInfo.processInfo.systemUptime)
     }
   #endif
+
+  private func flashArenaEdge(color: SKColor) {
+    guard !shouldReduceMotion, size.width > 0, size.height > 0 else { return }
+    let edge = SKShapeNode(rect: CGRect(origin: .zero, size: size))
+    edge.fillColor = .clear
+    edge.strokeColor = color.withAlphaComponent(0.75)
+    edge.lineWidth = 8
+    edge.zPosition = 45
+    addChild(edge)
+    edge.run(SKAction.sequence([SKAction.fadeOut(withDuration: 0.22), SKAction.removeFromParent()]))
+  }
 }
