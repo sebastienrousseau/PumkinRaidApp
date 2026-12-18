@@ -3092,14 +3092,14 @@ private final class PumkinRaidLinuxApp {
       h: drawH
     )
     let pal = themePalette()
-    let boost: (UInt8, UInt8, UInt8) -> (UInt8, UInt8, UInt8) = { c in
+    let brighten: ((UInt8, UInt8, UInt8)) -> (UInt8, UInt8, UInt8) = { c in
       hovered ? (min(255, c.0 &+ 24), min(255, c.1 &+ 24), min(255, c.2 &+ 24)) : c
     }
     if isPrimary {
       drawGradientRect(
         r,
-        top: boost(pal.primaryTop),
-        bottom: boost(pal.primaryBottom),
+        top: brighten(pal.primaryTop),
+        bottom: brighten(pal.primaryBottom),
         alpha: 245,
         renderer: renderer
       )
@@ -3108,8 +3108,8 @@ private final class PumkinRaidLinuxApp {
     } else {
       drawGradientRect(
         r,
-        top: boost(pal.secondaryFill),
-        bottom: boost(pal.panelBg),
+        top: brighten(pal.secondaryFill),
+        bottom: brighten(pal.panelBg),
         alpha: 235,
         renderer: renderer
       )
@@ -3148,7 +3148,7 @@ private final class PumkinRaidLinuxApp {
     var bg = rect
     SDL_SetRenderDrawColor(renderer, pal.panelBg.0, pal.panelBg.1, pal.panelBg.2, 245)
     SDL_RenderFillRect(renderer, &bg)
-    var header = SDL_Rect(x: rect.x, y: rect.y, w: rect.w, h: headerHeight)
+    let header = SDL_Rect(x: rect.x, y: rect.y, w: rect.w, h: headerHeight)
     drawGradientRect(header, top: pal.panelHeader, bottom: pal.panelBg, alpha: 245, renderer: renderer)
     var outer = rect
     SDL_SetRenderDrawColor(renderer, accent.0, accent.1, accent.2, 235)
