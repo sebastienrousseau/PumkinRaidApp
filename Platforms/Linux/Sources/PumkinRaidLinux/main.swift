@@ -1082,28 +1082,33 @@ private final class PumkinRaidLinuxApp {
   }
 
   private func dojoModalLayout() -> (card: SDL_Rect, themes: [SDL_Rect], rows: [SDL_Rect], closeBtn: SDL_Rect) {
-    let cardW = min(sc(720), windowWidth - sc(40))
-    let cardH = min(sc(676), windowHeight - sc(24))
+    let cardW = min(sc(760), windowWidth - sc(48))
+    let cardH = min(sc(700), windowHeight - sc(24))
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
-    let pad = sc(30)
+    let pad = sc(34)
+    let btnW = sc(210)
+    let btnH = sc(44)
+    let bottomSafeY = card.y + cardH - sc(34)
+    let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: bottomSafeY - btnH, w: btnW, h: btnH)
+    let rowsEndLimit = closeBtn.y - sc(32)
+    let themeY = card.y + sc(74)
+    let availH = max(sc(320), rowsEndLimit - themeY)
+    let themeH = min(sc(118), max(sc(86), availH * 26 / 100))
     let themeGap = sc(14)
     let themeW = (cardW - pad * 2 - themeGap * 2) / 3
-    let themeY = card.y + sc(78)
-    let themeH = sc(126)
     var themes: [SDL_Rect] = []
     for t in 0..<3 {
       themes.append(SDL_Rect(x: card.x + pad + Int32(t) * (themeW + themeGap), y: themeY, w: themeW, h: themeH))
     }
     var rows: [SDL_Rect] = []
     let rowStartY = themeY + themeH + sc(14)
+    let rowStep = max(sc(34), (rowsEndLimit - rowStartY) / 7)
+    let rowH = max(sc(28), rowStep - sc(6))
     for i in 0..<7 {
       rows.append(
-        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(45), w: cardW - pad * 2, h: sc(39))
+        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * rowStep, w: cardW - pad * 2, h: rowH)
       )
     }
-    let btnW = sc(196)
-    let btnH = sc(44)
-    let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: card.y + cardH - sc(64), w: btnW, h: btnH)
     return (card, themes, rows, closeBtn)
   }
 
@@ -2184,12 +2189,13 @@ private final class PumkinRaidLinuxApp {
         SDL_RenderFillRect(renderer, &r)
       }
       if let icon = spec.2 {
+        let iconMax = min(sc(62), r.h * 46 / 100)
         drawFit(
           icon,
           centerX: r.x + r.w / 2,
-          centerY: r.y + sc(44),
-          maxWidth: sc(66),
-          maxHeight: sc(66),
+          centerY: r.y + r.h * 34 / 100,
+          maxWidth: iconMax,
+          maxHeight: iconMax,
           angleDeg: 0,
           renderer: renderer
         )
@@ -2198,20 +2204,22 @@ private final class PumkinRaidLinuxApp {
         spec.0,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + sc(84),
+        y: r.y + r.h * 68 / 100,
         color: SDL_Color(r: 255, g: 248, b: 228, a: 255),
         centered: true,
-        scaleMultiplier: fittedScale(for: spec.0, font: fontSmall, maxWidth: r.w - sc(18), preferred: 0.68),
+        vCentered: true,
+        scaleMultiplier: fittedScale(for: spec.0, font: fontSmall, maxWidth: r.w - sc(18), preferred: 0.66),
         renderer: renderer
       )
       drawText(
         selected ? "ACTIVE • \(spec.1)" : spec.1,
         font: fontSmall,
         x: r.x + r.w / 2,
-        y: r.y + sc(104),
+        y: r.y + r.h * 86 / 100,
         color: SDL_Color(r: spec.3.0, g: spec.3.1, b: spec.3.2, a: 255),
         centered: true,
-        scaleMultiplier: 0.58,
+        vCentered: true,
+        scaleMultiplier: 0.56,
         renderer: renderer
       )
     }
@@ -2294,7 +2302,7 @@ private final class PumkinRaidLinuxApp {
     }
 
     let cryptFooter = leaderboard.nextUnlockSummary()
-    let footerY = (modal.rows.last.map { $0.y + $0.h } ?? (modal.closeBtn.y - sc(20))) + sc(16)
+    let footerY = modal.closeBtn.y - sc(16)
     drawText(
       cryptFooter,
       font: fontSmall,
