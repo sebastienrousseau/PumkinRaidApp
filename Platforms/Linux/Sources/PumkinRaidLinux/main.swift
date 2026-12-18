@@ -2033,10 +2033,41 @@ private final class PumkinRaidLinuxApp {
   }
 
   private func themeModalAccent() -> (UInt8, UInt8, UInt8) {
+    themePalette().accent
+  }
+
+  private func themePalette() -> (
+    accent: (UInt8, UInt8, UInt8),
+    panelMod: (UInt8, UInt8, UInt8),
+    bannerMod: (UInt8, UInt8, UInt8),
+    cardFill: (UInt8, UInt8, UInt8),
+    primaryBtnMod: (UInt8, UInt8, UInt8)
+  ) {
     switch leaderboard.selectedDojoIndex {
-    case 1: return (95, 215, 255)
-    case 2: return (115, 245, 125)
-    default: return (255, 175, 65)
+    case 1:
+      return (
+        accent: (95, 215, 255),
+        panelMod: (185, 230, 255),
+        bannerMod: (145, 225, 255),
+        cardFill: (14, 28, 52),
+        primaryBtnMod: (120, 215, 255)
+      )
+    case 2:
+      return (
+        accent: (115, 245, 125),
+        panelMod: (205, 255, 210),
+        bannerMod: (155, 245, 165),
+        cardFill: (16, 36, 28),
+        primaryBtnMod: (140, 245, 165)
+      )
+    default:
+      return (
+        accent: (255, 175, 65),
+        panelMod: (255, 240, 228),
+        bannerMod: (255, 205, 130),
+        cardFill: (30, 18, 44),
+        primaryBtnMod: (255, 220, 185)
+      )
     }
   }
 
@@ -2050,6 +2081,7 @@ private final class PumkinRaidLinuxApp {
     SDL_SetRenderDrawColor(renderer, 6, 4, 14, 205)
     SDL_RenderFillRect(renderer, &veil)
 
+    let pal = themePalette()
     drawDojoCard(card, headerHeight: sc(64), accent: accent, renderer: renderer)
     let bannerW = min(sc(430), card.w - sc(110))
     let bannerH = sc(40)
@@ -2060,7 +2092,7 @@ private final class PumkinRaidLinuxApp {
         w: bannerW,
         h: bannerH
       )
-      SDL_SetTextureColorMod(seal.pointer, 220, 235, 255)
+      SDL_SetTextureColorMod(seal.pointer, pal.bannerMod.0, pal.bannerMod.1, pal.bannerMod.2)
       drawThreeSliceH(seal, into: bannerRect, renderer: renderer)
       SDL_SetTextureColorMod(seal.pointer, 255, 255, 255)
     }
@@ -2114,10 +2146,16 @@ private final class PumkinRaidLinuxApp {
         h: cellH
       )
       let unlocked = leaderboard.totalSliced >= sticker.requiredSlices
-      SDL_SetRenderDrawColor(renderer, unlocked ? 42 : 20, unlocked ? 30 : 16, unlocked ? 62 : 34, 230)
+      let pal = themePalette()
+      SDL_SetRenderDrawColor(
+        renderer,
+        unlocked ? min(255, pal.cardFill.0 + 18) : pal.cardFill.0,
+        unlocked ? min(255, pal.cardFill.1 + 18) : pal.cardFill.1,
+        unlocked ? min(255, pal.cardFill.2 + 22) : pal.cardFill.2,
+        230
+      )
       SDL_RenderFillRect(renderer, &cell)
-      let borderCol: (UInt8, UInt8, UInt8) =
-        unlocked ? (255, 198, 72) : (82, 92, 125)
+      let borderCol: (UInt8, UInt8, UInt8) = unlocked ? pal.accent : (82, 92, 125)
       SDL_SetRenderDrawColor(renderer, borderCol.0, borderCol.1, borderCol.2, unlocked ? 245 : 140)
       SDL_RenderDrawRect(renderer, &cell)
       drawText(
@@ -2274,14 +2312,21 @@ private final class PumkinRaidLinuxApp {
       let item = entries[idx]
       let hovered = contains(rowRect, x: mouseX, y: mouseY)
       var r = rowRect
-      SDL_SetRenderDrawColor(renderer, hovered ? 36 : 26, hovered ? 28 : 20, hovered ? 64 : 48, 225)
+      let pal = themePalette()
+      SDL_SetRenderDrawColor(
+        renderer,
+        hovered ? min(255, pal.cardFill.0 + 14) : pal.cardFill.0,
+        hovered ? min(255, pal.cardFill.1 + 14) : pal.cardFill.1,
+        hovered ? min(255, pal.cardFill.2 + 18) : pal.cardFill.2,
+        225
+      )
       SDL_RenderFillRect(renderer, &r)
       SDL_SetRenderDrawColor(
         renderer,
-        hovered ? item.2.0 : 88,
-        hovered ? item.2.1 : 102,
-        hovered ? item.2.2 : 145,
-        hovered ? 215 : 135
+        hovered ? item.2.0 : pal.accent.0 / 2,
+        hovered ? item.2.1 : pal.accent.1 / 2,
+        hovered ? item.2.2 : pal.accent.2 / 2,
+        hovered ? 225 : 155
       )
       SDL_RenderDrawRect(renderer, &r)
       var accentBar = SDL_Rect(x: r.x + sc(2), y: r.y + sc(5), w: sc(5), h: r.h - sc(10))
@@ -2387,9 +2432,10 @@ private final class PumkinRaidLinuxApp {
     let listBottom = closeBtn.y - sc(20)
     let rowStep = max(sc(66), (listBottom - listTop) / 4)
     let rowH = max(sc(58), rowStep - sc(10))
+    let pal = themePalette()
     for (idx, row) in rows.enumerated() {
       var r = SDL_Rect(x: card.x + pad, y: listTop + Int32(idx) * rowStep, w: cardW - pad * 2, h: rowH)
-      SDL_SetRenderDrawColor(renderer, 26, 20, 48, 225)
+      SDL_SetRenderDrawColor(renderer, pal.cardFill.0, pal.cardFill.1, pal.cardFill.2, 225)
       SDL_RenderFillRect(renderer, &r)
       SDL_SetRenderDrawColor(renderer, row.3.0, row.3.1, row.3.2, 130)
       SDL_RenderDrawRect(renderer, &r)
@@ -3010,8 +3056,14 @@ private final class PumkinRaidLinuxApp {
       h: drawH
     )
     if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
-      let mod: UInt8 = hovered ? 255 : 228
-      SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
+      let mod: Double = hovered ? 1.0 : 0.89
+      let tint = isPrimary ? themePalette().primaryBtnMod : (255, 255, 255)
+      SDL_SetTextureColorMod(
+        tex.pointer,
+        UInt8(Double(tint.0) * mod),
+        UInt8(Double(tint.1) * mod),
+        UInt8(Double(tint.2) * mod)
+      )
       drawThreeSliceH(tex, into: r, renderer: renderer)
       SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
     } else {
@@ -3046,7 +3098,10 @@ private final class PumkinRaidLinuxApp {
   ) {
     var bg = rect
     if let panel = panelTex {
+      let pm = themePalette().panelMod
+      SDL_SetTextureColorMod(panel.pointer, pm.0, pm.1, pm.2)
       drawNineSlice(panel, into: rect, cornerDest: sc(46), renderer: renderer)
+      SDL_SetTextureColorMod(panel.pointer, 255, 255, 255)
       return
     }
     var shadow = SDL_Rect(x: rect.x + 6, y: rect.y + 8, w: rect.w, h: rect.h)
