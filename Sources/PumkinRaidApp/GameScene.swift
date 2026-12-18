@@ -52,7 +52,10 @@ final class GameScene: SKScene {
 
   private let settings: GameSettings
   private let cosmetics: CosmeticLoadout
+  private let worldTheme: GameWorldTheme
+  private let kidMode: Bool
   private var simulation: GameSimulation
+  private var fruitEngine: FruitSliceEngine
   private let world = SKNode()
   private let splatterLayer = SKNode()
   private let effectsLayer = SKNode()
@@ -102,10 +105,14 @@ final class GameScene: SKScene {
     seed: UInt64? = nil,
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
     blade: BladeStyle = .classic,
-    dojo: DojoTheme = .graveyardMoon
+    dojo: DojoTheme = .graveyardMoon,
+    world: GameWorldTheme = .pumpkinRaid,
+    kidMode: Bool = false
   ) {
     self.settings = settings
     self.cosmetics = cosmetics
+    self.worldTheme = world
+    self.kidMode = kidMode
     let runSeed =
       seed
       ?? UInt64(Date().timeIntervalSince1970 * 1_000_000) ^ UInt64.random(in: .min ... .max)
@@ -119,9 +126,25 @@ final class GameScene: SKScene {
       blade: blade,
       dojo: dojo
     )
+    fruitEngine = FruitSliceEngine(
+      seed: runSeed,
+      mode: Self.fruitMode(for: mode),
+      blade: blade,
+      dojo: dojo,
+      world: world,
+      kidMode: kidMode
+    )
     super.init(size: CGSize(width: 320, height: 568))
     scaleMode = .resizeFill
     backgroundColor = .black
+  }
+
+  private static func fruitMode(for mode: GameMode) -> FruitNinjaMode {
+    switch mode {
+    case .spiritZen: return .zen
+    case .moonRush, .dailyHaunt, .bossRaid: return .arcade
+    case .classicRaid: return .classic
+    }
   }
 
   required init?(coder: NSCoder) { nil }
@@ -187,6 +210,9 @@ final class GameScene: SKScene {
     defer { FrameSignpost.end(signpost, steps: steps) }
     while accumulatedTime >= fixedDelta, steps < 6 {
       let events = simulation.step(continuousInputFrame())
+      if !simulation.state.isPaused, !fruitEngine.isGameOver {
+        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.phantom.position)
+      }
       handle(events)
       accumulatedTime -= fixedDelta
       steps += 1

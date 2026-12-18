@@ -96,6 +96,8 @@ private final class FruitNinjaLinuxApp {
   private var ghostTilt = 0.0
   private var ectoplasmSlashAngle = -0.35
   private var ectoplasmSlashGlow = 0.0
+  private var heroCheerRemaining = 0.0
+  private var lastUnlockedStickers: [StickerItem] = []
   private var animationClock = 0.0
 
   private var pointerDown = false
@@ -153,6 +155,7 @@ private final class FruitNinjaLinuxApp {
   }
 
   private func recordCurrentScore() -> Bool {
+    let previousSlices = leaderboard.totalSliced
     let isNewBest = leaderboard.record(
       mode: engine.mode,
       world: leaderboard.selectedDojoIndex,
@@ -162,6 +165,10 @@ private final class FruitNinjaLinuxApp {
       parries: runParries,
       blitz: runBestBlitz,
       ghostSamples: currentGhostSamples
+    )
+    lastUnlockedStickers = StickerCatalog.newlyUnlocked(
+      previousSlices: previousSlices,
+      currentSlices: leaderboard.totalSliced
     )
     saveLeaderboard()
     return isNewBest
@@ -264,6 +271,9 @@ private final class FruitNinjaLinuxApp {
       }
       if ectoplasmSlashGlow > 0 {
         ectoplasmSlashGlow = max(0, ectoplasmSlashGlow - dt * 2.5)
+      }
+      if heroCheerRemaining > 0 {
+        heroCheerRemaining = max(0, heroCheerRemaining - dt)
       }
       if screen == .playing {
         if !isPaused {
@@ -620,12 +630,15 @@ private final class FruitNinjaLinuxApp {
     runBestBlitz = 0
     lastCountdownSecond = -1
     let seed = UInt64(Date().timeIntervalSince1970 * 1_000_000)
+    heroCheerRemaining = 0
+    lastUnlockedStickers = []
     engine = FruitSliceEngine(
       seed: seed,
       mode: mode,
       blade: leaderboard.currentBlade,
       dojo: leaderboard.currentDojo,
-      world: GameWorldTheme.clamped(leaderboard.selectedDojoIndex)
+      world: GameWorldTheme.clamped(leaderboard.selectedDojoIndex),
+      kidMode: leaderboard.kidModeEnabled
     )
     trails.removeAll(keepingCapacity: true)
     halves.removeAll(keepingCapacity: true)
@@ -1061,7 +1074,7 @@ private final class FruitNinjaLinuxApp {
 
   private func dojoModalLayout() -> (card: SDL_Rect, themes: [SDL_Rect], rows: [SDL_Rect], closeBtn: SDL_Rect) {
     let cardW = min(sc(720), windowWidth - sc(40))
-    let cardH = min(sc(638), windowHeight - sc(28))
+    let cardH = min(sc(676), windowHeight - sc(24))
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
     let pad = sc(30)
     let themeGap = sc(14)
@@ -1073,15 +1086,15 @@ private final class FruitNinjaLinuxApp {
       themes.append(SDL_Rect(x: card.x + pad + Int32(t) * (themeW + themeGap), y: themeY, w: themeW, h: themeH))
     }
     var rows: [SDL_Rect] = []
-    let rowStartY = themeY + themeH + sc(16)
-    for i in 0..<6 {
+    let rowStartY = themeY + themeH + sc(14)
+    for i in 0..<7 {
       rows.append(
-        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(48), w: cardW - pad * 2, h: sc(42))
+        SDL_Rect(x: card.x + pad, y: rowStartY + Int32(i) * sc(45), w: cardW - pad * 2, h: sc(39))
       )
     }
     let btnW = sc(196)
     let btnH = sc(44)
-    let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: card.y + cardH - sc(68), w: btnW, h: btnH)
+    let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: card.y + cardH - sc(64), w: btnW, h: btnH)
     return (card, themes, rows, closeBtn)
   }
 
@@ -1110,6 +1123,7 @@ private final class FruitNinjaLinuxApp {
         case 3: leaderboard.highContrastMode.toggle()
         case 4: leaderboard.reducedShake.toggle()
         case 5: leaderboard.cycleColorAssist()
+        case 6: leaderboard.kidModeEnabled.toggle()
         default: break
         }
         saveLeaderboard()
@@ -1175,6 +1189,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .combo(let count, let bonus, let pos):
+        heroCheerRemaining = 0.55
         if !comboChimeChunks.isEmpty {
           let pitchIdx = min(comboChimeChunks.count - 1, max(0, count - 3))
           playSFX(comboChimeChunks[pitchIdx], at: pos)
@@ -1325,6 +1340,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .blitz(let level, let bonus, let pos):
+        heroCheerRemaining = 0.55
         runBestBlitz = max(runBestBlitz, level)
         playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
         triggerShake(intensity: min(12, Double(level) * 2.5), duration: 0.24)
@@ -1399,6 +1415,7 @@ private final class FruitNinjaLinuxApp {
           )
         )
       case .bossSplit(_, let pos):
+        heroCheerRemaining = 0.55
         playSFX(comboChimeChunks.last ?? dingSFX, at: pos)
         triggerShake(intensity: 8.5, duration: 0.25)
         callouts.append(
@@ -2116,6 +2133,12 @@ private final class FruitNinjaLinuxApp {
         leaderboard.bladeAccent,
         false
       ),
+      (
+        "KID MODE (NO FAIL)",
+        leaderboard.kidModeEnabled ? "ON" : "OFF",
+        leaderboard.kidModeEnabled ? (255, 205, 85) : (165, 185, 215),
+        true
+      ),
     ]
     for (idx, rowRect) in modal.rows.enumerated() {
       let item = entries[idx]
@@ -2542,12 +2565,14 @@ private final class FruitNinjaLinuxApp {
     }
 
     // Theme Hero (Ghost + Sword in Halloween; Snowman in Winter; Duckling in Spring).
+    let cheerBounce = heroCheerRemaining > 0 ? Int32(abs(sin(animationClock * 18.0)) * Double(sc(16))) : 0
+    let cheerSize = heroCheerRemaining > 0 ? Int32(Double(gSize) * 1.14) : gSize
     let gx = Int32(ghostPos.x * w) + shakeX
-    let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) + shakeY
+    let gy = Int32(ghostPos.y * h + sin(animationClock * 4.5) * 6.0) - cheerBounce + shakeY
     let hurting = engine.ghostHitCooldown > 0
     if hurting {
       SDL_SetRenderDrawColor(renderer, 255, 75, 75, 95)
-      fillCircle(renderer: renderer, cx: gx, cy: gy, radius: gSize / 2)
+      fillCircle(renderer: renderer, cx: gx, cy: gy, radius: cheerSize / 2)
     }
     let blinkAlpha: UInt8 =
       hurting && Int(animationClock * 16).isMultiple(of: 2) ? 95 : 255
@@ -2557,8 +2582,8 @@ private final class FruitNinjaLinuxApp {
         hero,
         centerX: gx,
         centerY: gy,
-        maxWidth: gSize,
-        maxHeight: gSize,
+        maxWidth: cheerSize,
+        maxHeight: cheerSize,
         angleDeg: ghostTilt,
         renderer: renderer
       )
@@ -3127,6 +3152,24 @@ private final class FruitNinjaLinuxApp {
       centered: true,
       renderer: renderer
     )
+    if !lastUnlockedStickers.isEmpty {
+      let stickerBanner = "NEW STICKER: " + lastUnlockedStickers.map(\.title).joined(separator: ", ")
+      drawText(
+        stickerBanner,
+        font: fontSmall,
+        x: windowWidth / 2,
+        y: layout.play.y - sc(46),
+        color: SDL_Color(r: 255, g: 224, b: 105, a: 255),
+        centered: true,
+        scaleMultiplier: fittedScale(
+          for: stickerBanner,
+          font: fontSmall,
+          maxWidth: windowWidth - sc(48),
+          preferred: 0.78
+        ),
+        renderer: renderer
+      )
+    }
     let missionsLine = leaderboard.missionProgressLine()
     drawText(
       missionsLine,

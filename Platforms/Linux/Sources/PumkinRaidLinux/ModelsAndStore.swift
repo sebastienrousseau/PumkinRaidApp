@@ -145,6 +145,7 @@ struct LeaderboardStore: Codable {
   var reducedShake: Bool = false
   var highContrastMode: Bool = false
   var colorAssistIndex: Int = 0
+  var kidModeEnabled: Bool = false
   var completedDailyDayIndex: Int = -1
   var dailyStreak: Int = 0
   var ghostPaths: [String: [GhostSample]] = [:]
@@ -153,6 +154,7 @@ struct LeaderboardStore: Codable {
     case modes, totalSliced, totalParries, bestBlitz
     case selectedBladeIndex, selectedDojoIndex
     case hoverSliceEnabled, reducedShake, highContrastMode, colorAssistIndex
+    case kidModeEnabled
     case completedDailyDayIndex, dailyStreak, ghostPaths
   }
 
@@ -170,6 +172,7 @@ struct LeaderboardStore: Codable {
     reducedShake = (try? c.decode(Bool.self, forKey: .reducedShake)) ?? false
     highContrastMode = (try? c.decode(Bool.self, forKey: .highContrastMode)) ?? false
     colorAssistIndex = (try? c.decode(Int.self, forKey: .colorAssistIndex)) ?? 0
+    kidModeEnabled = (try? c.decode(Bool.self, forKey: .kidModeEnabled)) ?? false
     completedDailyDayIndex = (try? c.decode(Int.self, forKey: .completedDailyDayIndex)) ?? -1
     dailyStreak = (try? c.decode(Int.self, forKey: .dailyStreak)) ?? 0
     ghostPaths = (try? c.decode([String: [GhostSample]].self, forKey: .ghostPaths)) ?? [:]
@@ -289,13 +292,15 @@ struct LeaderboardStore: Codable {
   }
 
   func nextUnlockSummary() -> String {
+    let stickerCount = StickerCatalog.unlocked(totalSlices: totalSliced).count
+    let stickerTag = "STICKERS \(stickerCount)/\(StickerCatalog.all.count)"
     let bladeTargets: [(Int, String)] = [
       (30, "MOONLIGHT TRAIL"), (80, "EMBER TRAIL"), (150, "SPIRIT TRAIL"),
     ]
     for (req, name) in bladeTargets where totalSliced < req {
-      return "NEXT UNLOCK: \(req - totalSliced) SLICES -> \(name)"
+      return "\(stickerTag)  •  NEXT: \(req - totalSliced) -> \(name)"
     }
-    return "ALL TRAILS & THEMES UNLOCKED!"
+    return "\(stickerTag)  •  ALL TRAILS & THEMES UNLOCKED!"
   }
 
   func missionProgressLine() -> String {

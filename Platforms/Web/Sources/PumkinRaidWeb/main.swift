@@ -54,6 +54,9 @@ private final class BrowserGame {
   private let canvas: JSObject
   private let context: JSObject
   private var simulation: GameSimulation
+  private var fruitEngine = FruitSliceEngine(seed: 0, mode: .classic, world: .pumpkinRaid)
+  private var activeWorld: GameWorldTheme = .pumpkinRaid
+  private var kidModeEnabled = false
   private var currentMode = GameMode.classicRaid
   private var inputRouter = SemanticInputRouter()
   private var pointerIsActive = false
@@ -209,6 +212,14 @@ private final class BrowserGame {
       ? dailySeed()
       : UInt64(Date.now.timeIntervalSince1970 * 1_000_000)
     simulation = GameSimulation(seed: seed, mode: mode)
+    let fruitMode: FruitNinjaMode =
+      mode == .spiritZen ? .zen : (mode == .classicRaid ? .classic : .arcade)
+    fruitEngine = FruitSliceEngine(
+      seed: seed,
+      mode: fruitMode,
+      world: activeWorld,
+      kidMode: kidModeEnabled
+    )
     inputRouter.cancelAll()
     pointerIsActive = false
     lastPointerPosition = nil
@@ -251,6 +262,9 @@ private final class BrowserGame {
         lastKnownPositions[pumpkin.id] = pumpkin.position
       }
       let events = simulation.step(inputRouter.nextFrame())
+      if !simulation.state.isPaused, !fruitEngine.isGameOver {
+        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.phantom.position)
+      }
       handleEvents(events)
       accumulator -= fixedDelta
       steps += 1

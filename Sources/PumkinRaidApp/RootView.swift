@@ -28,7 +28,9 @@ struct RootView: View {
             auraID: model.equippedAuraID
           ),
           blade: model.arcadeLoadout.bladeStyle,
-          dojo: model.arcadeLoadout.dojoTheme
+          dojo: model.arcadeLoadout.dojoTheme,
+          world: model.selectedWorld,
+          kidMode: model.kidModeEnabled
         ) { summary in
           model.finishGame(summary)
         }

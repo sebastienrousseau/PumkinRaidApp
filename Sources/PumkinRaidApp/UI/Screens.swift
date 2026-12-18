@@ -102,6 +102,10 @@ struct StartView: View {
 
 struct SettingsView: View {
   @EnvironmentObject private var model: AppModel
+  @State private var parentalGateChallenge = ParentalGateChallenge.make(seed: 17)
+  @State private var parentalGateAnswer = ""
+  @State private var parentalGateUnlocked = false
+  @State private var showParentalGate = false
 
   var body: some View {
     GeometryReader { proxy in
@@ -144,6 +148,58 @@ struct SettingsView: View {
                 #endif
                 Toggle("Left-handed controls", isOn: $model.settings.leftHandedControls)
                 Toggle("Assist mode (slower raid)", isOn: $model.settings.assistModeEnabled)
+                Toggle("Kid Mode (No Drops / Ages 4–6)", isOn: $model.kidModeEnabled)
+              }
+            }
+
+            RaidGlassPanel {
+              VStack(alignment: .leading, spacing: 14) {
+                Text("WORLDS, STICKERS & PARENT GATE")
+                  .font(RaidTypography.caption)
+                  .tracking(1.4)
+                  .foregroundStyle(RaidTheme.amber)
+                  .accessibilityAddTraits(.isHeader)
+                Picker("Game World", selection: $model.selectedWorld) {
+                  ForEach(GameWorldTheme.allCases, id: \.self) { world in
+                    Text("\(world.displayName) (\(world.seasonName))").tag(world)
+                  }
+                }
+                Text(
+                  "Sticker Book: \(model.unlockedStickers.count)/\(StickerCatalog.all.count) seasonal stickers unlocked"
+                )
+                .font(RaidTypography.support)
+                .foregroundStyle(.white.opacity(0.85))
+                if parentalGateUnlocked {
+                  Text("Parent Gate Unlocked — External Store & Links Ready")
+                    .font(RaidTypography.caption)
+                    .foregroundStyle(RaidTheme.amber)
+                } else if showParentalGate {
+                  VStack(alignment: .leading, spacing: 8) {
+                    Text("Grown-Up Check: \(parentalGateChallenge.prompt)")
+                      .font(RaidTypography.support)
+                    HStack(spacing: 10) {
+                      TextField("Answer", text: $parentalGateAnswer)
+                      Button("Verify") {
+                        if let parsed = Int(parentalGateAnswer.trimmingCharacters(in: .whitespaces)),
+                          parentalGateChallenge.verify(parsed)
+                        {
+                          parentalGateUnlocked = true
+                          showParentalGate = false
+                        }
+                      }
+                      .buttonStyle(RaidSecondaryButtonStyle())
+                    }
+                  }
+                } else {
+                  Button("Parent Gate (Store & External)") {
+                    parentalGateChallenge = ParentalGateChallenge.make(
+                      seed: UInt64(Date().timeIntervalSince1970)
+                    )
+                    parentalGateAnswer = ""
+                    showParentalGate = true
+                  }
+                  .buttonStyle(RaidSecondaryButtonStyle())
+                }
               }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -693,6 +749,8 @@ struct GameView: View {
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
     blade: BladeStyle = .classic,
     dojo: DojoTheme = .graveyardMoon,
+    world: GameWorldTheme = .pumpkinRaid,
+    kidMode: Bool = false,
     onGameOver: @escaping (RunSummary) -> Void
   ) {
     self.settings = settings
@@ -707,7 +765,9 @@ struct GameView: View {
         seed: seed ?? (mode == .dailyHaunt ? Self.dailySeed() : nil),
         cosmetics: cosmetics,
         blade: blade,
-        dojo: dojo
+        dojo: dojo,
+        world: world,
+        kidMode: kidMode
       )
     )
   }
