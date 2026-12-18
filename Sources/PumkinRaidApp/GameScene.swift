@@ -1,6 +1,6 @@
 import Foundation
-import GameEngineLib
 import SpriteKit
+import SwiftCoreGames
 
 #if os(iOS)
   import CoreHaptics
@@ -13,7 +13,7 @@ import SpriteKit
   import UIKit
 #endif
 
-/// SpriteKit rendering host for the authoritative GameEngineLib simulation.
+/// SpriteKit rendering host for the authoritative SwiftCoreGames simulation.
 /// This type renders state and translates physical controls; it does not score,
 /// spawn, or resolve collisions independently.
 struct CosmeticLoadout: Equatable {
@@ -52,7 +52,10 @@ final class GameScene: SKScene {
 
   private let settings: GameSettings
   private let cosmetics: CosmeticLoadout
+  private let worldTheme: GameWorldTheme
+  private let kidMode: Bool
   private var simulation: GameSimulation
+  private var fruitEngine: SliceEngine
   private let world = SKNode()
   private let splatterLayer = SKNode()
   private let effectsLayer = SKNode()
@@ -102,10 +105,14 @@ final class GameScene: SKScene {
     seed: UInt64? = nil,
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
     blade: BladeStyle = .classic,
-    dojo: DojoTheme = .graveyardMoon
+    dojo: StageTheme = .graveyardMoon,
+    world: GameWorldTheme = .pumpkinRaid,
+    kidMode: Bool = false
   ) {
     self.settings = settings
     self.cosmetics = cosmetics
+    self.worldTheme = world
+    self.kidMode = kidMode
     let runSeed =
       seed
       ?? UInt64(Date().timeIntervalSince1970 * 1_000_000) ^ UInt64.random(in: .min ... .max)
@@ -119,9 +126,25 @@ final class GameScene: SKScene {
       blade: blade,
       dojo: dojo
     )
+    fruitEngine = SliceEngine(
+      seed: runSeed,
+      mode: Self.fruitMode(for: mode),
+      blade: blade,
+      dojo: dojo,
+      world: world,
+      kidMode: kidMode
+    )
     super.init(size: CGSize(width: 320, height: 568))
     scaleMode = .resizeFill
     backgroundColor = .black
+  }
+
+  private static func fruitMode(for mode: GameMode) -> ArcadeMode {
+    switch mode {
+    case .spiritZen: return .zen
+    case .moonRush, .dailyHaunt, .bossRaid: return .arcade
+    case .classicRaid: return .classic
+    }
   }
 
   required init?(coder: NSCoder) { nil }
@@ -187,6 +210,9 @@ final class GameScene: SKScene {
     defer { FrameSignpost.end(signpost, steps: steps) }
     while accumulatedTime >= fixedDelta, steps < 6 {
       let events = simulation.step(continuousInputFrame())
+      if !simulation.state.isPaused, !fruitEngine.isGameOver {
+        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.ghost.position)
+      }
       handle(events)
       accumulatedTime -= fixedDelta
       steps += 1
@@ -840,6 +866,36 @@ final class GameScene: SKScene {
         if dx * dx + dy * dy > 4 {
           lastSwipeAngle = atan2(dy, dx)
         }
+        if !simulation.state.isPaused, !fruitEngine.isGameOver, size.height > 0 {
+          let ratio = Double(size.width / size.height)
+          let sliceEvents = fruitEngine.slice(
+            from: normalizedPoint(previous),
+            to: normalizedPoint(point),
+            isFreshFlick: dx * dx + dy * dy > 4,
+            aspectRatio: ratio
+          )
+          for event in sliceEvents {
+            switch event {
+            case .combo(let count, _, let pos):
+              AudioManager.shared.playComboChime(
+                combo: count,
+                enabled: settings.effectsEnabled,
+                normalizedX: pos.x
+              )
+              flashArenaEdge(color: .yellow)
+            case .bombParried(_, _, let pos):
+              AudioManager.shared.play(
+                "ding",
+                enabled: settings.effectsEnabled,
+                normalizedX: pos.x,
+                rateOverride: 1.4
+              )
+              flashArenaEdge(color: .cyan)
+            default:
+              break
+            }
+          }
+        }
         drawBladeTrail(from: previous, to: point)
       }
     }
@@ -1101,4 +1157,17 @@ final class GameScene: SKScene {
         at: convertPoint(fromView: viewPoint), timestamp: ProcessInfo.processInfo.systemUptime)
     }
   #endif
+
+  private func flashArenaEdge(color: SKColor) {
+    guard !shouldReduceMotion, size.width > 0, size.height > 0 else { return }
+    let edge = SKShapeNode(rect: CGRect(origin: .zero, size: size))
+    edge.fillColor = .clear
+    edge.strokeColor = color.withAlphaComponent(0.75)
+    edge.lineWidth = 8
+    edge.zPosition = 45
+    addChild(edge)
+    edge.run(
+      SKAction.sequence([SKAction.fadeOut(withDuration: 0.22), SKAction.removeFromParent()])
+    )
+  }
 }

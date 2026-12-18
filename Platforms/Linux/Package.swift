@@ -9,7 +9,7 @@ let package = Package(
     .executable(name: "pumkin-raid", targets: ["PumkinRaidLinux"])
   ],
   dependencies: [
-    .package(url: "https://github.com/sebastienrousseau/GameEngineLib.git", from: "0.0.17"),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCoreGames.git", from: "0.0.21"),
     .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", from: "0.0.4"),
   ],
   targets: [
@@ -25,7 +25,7 @@ let package = Package(
       name: "PumkinRaidLinux",
       dependencies: [
         "CSDL2",
-        .product(name: "GameEngineLib", package: "GameEngineLib"),
+        .product(name: "SwiftCoreGames", package: "SwiftCoreGames"),
         .product(name: "SwiftCore", package: "SwiftCore"),
       ]
     ),

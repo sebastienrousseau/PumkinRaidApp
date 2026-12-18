@@ -1,5 +1,5 @@
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 import XCTest
 
 @testable import PumkinRaidApp

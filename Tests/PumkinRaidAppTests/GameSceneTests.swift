@@ -1,5 +1,5 @@
-import GameEngineLib
 import SpriteKit
+import SwiftCoreGames
 import XCTest
 
 @testable import PumkinRaidApp

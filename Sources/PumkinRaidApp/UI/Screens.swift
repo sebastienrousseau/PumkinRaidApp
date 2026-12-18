@@ -1,6 +1,6 @@
-import GameEngineLib
 import SpriteKit
 import SwiftCore
+import SwiftCoreGames
 import SwiftUI
 
 struct StartView: View {
@@ -102,6 +102,10 @@ struct StartView: View {
 
 struct SettingsView: View {
   @EnvironmentObject private var model: AppModel
+  @State private var parentalGateChallenge = ParentalGateChallenge.make(seed: 17)
+  @State private var parentalGateAnswer = ""
+  @State private var parentalGateUnlocked = false
+  @State private var showParentalGate = false
 
   var body: some View {
     GeometryReader { proxy in
@@ -144,6 +148,83 @@ struct SettingsView: View {
                 #endif
                 Toggle("Left-handed controls", isOn: $model.settings.leftHandedControls)
                 Toggle("Assist mode (slower raid)", isOn: $model.settings.assistModeEnabled)
+                Toggle("Kid Mode (No Drops / Ages 4–6)", isOn: $model.kidModeEnabled)
+              }
+            }
+
+            RaidGlassPanel {
+              VStack(alignment: .leading, spacing: 14) {
+                Text("WORLDS, STICKERS & PARENT GATE")
+                  .font(RaidTypography.caption)
+                  .tracking(1.4)
+                  .foregroundStyle(RaidTheme.amber)
+                  .accessibilityAddTraits(.isHeader)
+                Picker("Game World", selection: $model.selectedWorld) {
+                  ForEach(GameWorldTheme.allCases, id: \.self) { world in
+                    Text("\(world.displayName) (\(world.seasonName))").tag(world)
+                  }
+                }
+                Text(
+                  "Sticker Book: \(model.unlockedStickers.count)/\(StickerCatalog.all.count) seasonal stickers unlocked"
+                )
+                .font(RaidTypography.support)
+                .foregroundStyle(.white.opacity(0.85))
+                LazyVGrid(
+                  columns: [GridItem(.adaptive(minimum: 140), spacing: 8)],
+                  spacing: 8
+                ) {
+                  ForEach(StickerCatalog.all, id: \.id) { sticker in
+                    let isUnlocked = model.arcadeLoadout.totalSlices >= sticker.requiredSlices
+                    VStack(alignment: .leading, spacing: 3) {
+                      Text(sticker.title)
+                        .font(RaidTypography.caption)
+                        .foregroundStyle(isUnlocked ? RaidTheme.amber : .white.opacity(0.5))
+                      Text(
+                        isUnlocked
+                          ? "\(sticker.world.seasonName) • UNLOCKED"
+                          : "Unlock at \(sticker.requiredSlices) slices"
+                      )
+                      .font(.caption2)
+                      .foregroundStyle(.white.opacity(isUnlocked ? 0.85 : 0.45))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(
+                      RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.white.opacity(isUnlocked ? 0.12 : 0.04))
+                    )
+                  }
+                }
+                if parentalGateUnlocked {
+                  Text("Parent Gate Unlocked — External Store & Links Ready")
+                    .font(RaidTypography.caption)
+                    .foregroundStyle(RaidTheme.amber)
+                } else if showParentalGate {
+                  VStack(alignment: .leading, spacing: 8) {
+                    Text("Grown-Up Check: \(parentalGateChallenge.prompt)")
+                      .font(RaidTypography.support)
+                    HStack(spacing: 10) {
+                      TextField("Answer", text: $parentalGateAnswer)
+                      Button("Verify") {
+                        let trimmed = parentalGateAnswer.trimmingCharacters(in: .whitespaces)
+                        if let parsed = Int(trimmed), parentalGateChallenge.verify(parsed) {
+                          parentalGateUnlocked = true
+                          showParentalGate = false
+                        }
+                      }
+                      .buttonStyle(RaidSecondaryButtonStyle())
+                    }
+                  }
+                } else {
+                  Button("Parent Gate (Store & External)") {
+                    parentalGateChallenge = ParentalGateChallenge.make(
+                      seed: UInt64(Date().timeIntervalSince1970)
+                    )
+                    parentalGateAnswer = ""
+                    showParentalGate = true
+                  }
+                  .buttonStyle(RaidSecondaryButtonStyle())
+                }
               }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -514,7 +595,7 @@ struct PlayerHubView: View {
       }
       Text("Dojos").font(RaidTypography.sectionTitle)
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
-        ForEach(DojoTheme.allCases, id: \.rawValue) { dojo in
+        ForEach(StageTheme.allCases, id: \.rawValue) { dojo in
           let unlocked = model.arcadeLoadout.unlockedDojoIDs.contains(dojo.rawValue)
           let equipped = model.arcadeLoadout.dojoTheme == dojo
           Button {
@@ -562,7 +643,7 @@ struct PlayerHubView: View {
     }
   }
 
-  private func dojoTitle(_ dojo: DojoTheme) -> String {
+  private func dojoTitle(_ dojo: StageTheme) -> String {
     switch dojo {
     case .graveyardMoon: "Graveyard Moon"
     case .autumnLantern: "Autumn Lantern"
@@ -678,7 +759,7 @@ struct GameView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
   @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-  let settings: GameEngineLib.GameSettings
+  let settings: SwiftCoreGames.GameSettings
   let mode: GameMode
   let seed: UInt64?
   let cosmetics: CosmeticLoadout
@@ -687,12 +768,14 @@ struct GameView: View {
   @State private var isPaused = false
 
   init(
-    settings: GameEngineLib.GameSettings,
+    settings: SwiftCoreGames.GameSettings,
     mode: GameMode,
     seed: UInt64? = nil,
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
     blade: BladeStyle = .classic,
-    dojo: DojoTheme = .graveyardMoon,
+    dojo: StageTheme = .graveyardMoon,
+    world: GameWorldTheme = .pumpkinRaid,
+    kidMode: Bool = false,
     onGameOver: @escaping (RunSummary) -> Void
   ) {
     self.settings = settings
@@ -707,7 +790,9 @@ struct GameView: View {
         seed: seed ?? (mode == .dailyHaunt ? Self.dailySeed() : nil),
         cosmetics: cosmetics,
         blade: blade,
-        dojo: dojo
+        dojo: dojo,
+        world: world,
+        kidMode: kidMode
       )
     )
   }

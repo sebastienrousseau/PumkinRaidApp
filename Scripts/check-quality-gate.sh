@@ -25,10 +25,10 @@ if [ "$LOCALE_COUNT" -lt 39 ]; then
 fi
 echo "OK: $LOCALE_COUNT locales verified with 100% key parity."
 
-echo "[3/6] Checking GameEngineLib >= 0.0.17 across Apple, Linux, and Web..."
+echo "[3/6] Checking SwiftCoreGames >= 0.0.21 across Apple, Linux, and Web..."
 for pkg in Package.swift Platforms/Linux/Package.swift Platforms/Web/Package.swift; do
-  if ! grep -Eq 'GameEngineLib\.git", from: "0\.0\.(1[7-9]|[2-9][0-9])"' "$pkg"; then
-    echo "ERROR: $pkg is not pinned to GameEngineLib >= 0.0.17" >&2
+  if ! grep -Eq 'SwiftCoreGames\.git", from: "0\.0\.(2[1-9]|[3-9][0-9])"' "$pkg"; then
+    echo "ERROR: $pkg is not pinned to SwiftCoreGames >= 0.0.21" >&2
     exit 1
   fi
 done

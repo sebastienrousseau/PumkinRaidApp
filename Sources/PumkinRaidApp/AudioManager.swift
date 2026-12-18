@@ -1,5 +1,6 @@
 import AVFoundation
 import OSLog
+import SwiftCoreWave
 
 @MainActor
 final class AudioManager {
@@ -77,11 +78,10 @@ final class AudioManager {
     musicPlayer?.setVolume(active ? 0.96 : 0.82, fadeDuration: 0.25)
   }
 
-  /// Plays a pitch-scaled chime as combos climb (pentatonic-inspired steps).
-  func playComboChime(combo: Int, enabled: Bool) {
-    let scaleRates: [Float] = [1.0, 1.12, 1.25, 1.33, 1.5, 1.68]
-    let index = min(scaleRates.count - 1, max(0, combo - 1))
-    play("ding", enabled: enabled, rateOverride: scaleRates[index])
+  /// Plays a pitch-scaled chime as combos climb using SwiftCoreWave.PitchScale.
+  func playComboChime(combo: Int, enabled: Bool, normalizedX: Double? = nil) {
+    let rate = PitchScale.pentatonic.playbackRate(forStep: combo)
+    play("ding", enabled: enabled, normalizedX: normalizedX, rateOverride: rate)
   }
 
   func stopMusic() {
@@ -135,7 +135,8 @@ final class AudioManager {
       player.enableRate = true
       player.rate = rateOverride ?? [0.96, 1, 1.04][variationCounter % 3]
       if let nx = normalizedX {
-        player.pan = Float(min(1.0, max(-1.0, (nx - 0.5) * 1.8)))
+        let gains = StereoPanGain.constantPowerGains(normalizedX: nx)
+        player.pan = min(1.0, max(-1.0, gains.right - gains.left))
       }
       player.volume = 0.94
       player.prepareToPlay()

@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 #if os(macOS)
   import AppKit
@@ -39,6 +39,12 @@ final class AppModel: ObservableObject {
 
   @Published var screen: Screen = .start
   @Published var settings: GameSettings { didSet { saveSettings() } }
+  @Published var kidModeEnabled: Bool {
+    didSet { defaults.set(kidModeEnabled, forKey: Self.kidModeKey) }
+  }
+  @Published var selectedWorld: GameWorldTheme {
+    didSet { defaults.set(selectedWorld.rawValue, forKey: Self.worldKey) }
+  }
   @Published private(set) var leaderboard: Leaderboard
   @Published private(set) var progress: PlayerProgress
   @Published private(set) var hasCompletedTutorial: Bool
@@ -60,6 +66,8 @@ final class AppModel: ObservableObject {
   private static let tutorialKey = "PumkinRaidApp.tutorial.v1"
   private static let auraKey = "PumkinRaidApp.cosmetic.aura.v1"
   private static let dailyChallengeKey = "PumkinRaidApp.dailyChallenge.v1"
+  private static let kidModeKey = "PumkinRaidApp.kidMode.v1"
+  private static let worldKey = "PumkinRaidApp.world.v1"
 
   init(
     defaults: UserDefaults = .standard,
@@ -70,6 +78,8 @@ final class AppModel: ObservableObject {
     arcadeLoadoutStore = ArcadeLoadoutStore(defaults: defaults)
     arcadeLoadout = arcadeLoadoutStore.load()
     hasCompletedTutorial = defaults.bool(forKey: Self.tutorialKey)
+    kidModeEnabled = defaults.bool(forKey: Self.kidModeKey)
+    selectedWorld = GameWorldTheme.clamped(defaults.integer(forKey: Self.worldKey))
     equippedAuraID = defaults.string(forKey: Self.auraKey) ?? "aura.none"
     dailyChallenge =
       defaults.data(forKey: Self.dailyChallengeKey)
@@ -126,6 +136,10 @@ final class AppModel: ObservableObject {
   }
   func showSettings() { screen = .settings }
   func showStart() { screen = .start }
+
+  var unlockedStickers: [StickerItem] {
+    StickerCatalog.unlocked(totalSlices: arcadeLoadout.totalSlices)
+  }
 
   var shouldPlayMusic: Bool {
     if case .gameOver = screen { return false }
@@ -190,7 +204,7 @@ final class AppModel: ObservableObject {
     arcadeLoadoutStore.save(arcadeLoadout)
   }
 
-  func equipDojo(_ dojo: DojoTheme) {
+  func equipDojo(_ dojo: StageTheme) {
     guard arcadeLoadout.equipDojo(dojo.rawValue) else { return }
     arcadeLoadoutStore.save(arcadeLoadout)
   }

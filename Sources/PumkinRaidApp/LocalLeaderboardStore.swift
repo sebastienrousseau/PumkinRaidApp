@@ -1,5 +1,5 @@
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 struct LocalLeaderboardStore: Equatable, Codable {
   private var boards: [String: Leaderboard]
