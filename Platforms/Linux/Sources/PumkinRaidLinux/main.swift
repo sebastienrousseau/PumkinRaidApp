@@ -1082,26 +1082,26 @@ private final class PumkinRaidLinuxApp {
   }
 
   private func dojoModalLayout() -> (card: SDL_Rect, themes: [SDL_Rect], rows: [SDL_Rect], closeBtn: SDL_Rect) {
-    let cardW = min(sc(760), windowWidth - sc(48))
-    let cardH = min(sc(700), windowHeight - sc(24))
+    let cardW = min(sc(780), windowWidth - sc(48))
+    let cardH = min(sc(710), windowHeight - sc(24))
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
-    let pad = sc(34)
-    let btnW = sc(210)
+    let pad = sc(44)
+    let btnW = sc(216)
     let btnH = sc(44)
-    let bottomSafeY = card.y + cardH - sc(34)
+    let bottomSafeY = card.y + cardH - sc(42)
     let closeBtn = SDL_Rect(x: card.x + (cardW - btnW) / 2, y: bottomSafeY - btnH, w: btnW, h: btnH)
-    let rowsEndLimit = closeBtn.y - sc(32)
-    let themeY = card.y + sc(74)
+    let rowsEndLimit = closeBtn.y - sc(36)
+    let themeY = card.y + sc(84)
     let availH = max(sc(320), rowsEndLimit - themeY)
     let themeH = min(sc(118), max(sc(86), availH * 26 / 100))
-    let themeGap = sc(14)
+    let themeGap = sc(16)
     let themeW = (cardW - pad * 2 - themeGap * 2) / 3
     var themes: [SDL_Rect] = []
     for t in 0..<3 {
       themes.append(SDL_Rect(x: card.x + pad + Int32(t) * (themeW + themeGap), y: themeY, w: themeW, h: themeH))
     }
     var rows: [SDL_Rect] = []
-    let rowStartY = themeY + themeH + sc(14)
+    let rowStartY = themeY + themeH + sc(16)
     let rowStep = max(sc(34), (rowsEndLimit - rowStartY) / 7)
     let rowH = max(sc(28), rowStep - sc(6))
     for i in 0..<7 {
@@ -2054,14 +2054,14 @@ private final class PumkinRaidLinuxApp {
     let bannerW = min(sc(430), card.w - sc(110))
     let bannerH = sc(40)
     if let seal = sealBannerTex {
-      var bannerRect = SDL_Rect(
+      let bannerRect = SDL_Rect(
         x: card.x + (card.w - bannerW) / 2,
         y: card.y + sc(22),
         w: bannerW,
         h: bannerH
       )
       SDL_SetTextureColorMod(seal.pointer, 220, 235, 255)
-      SDL_RenderCopy(renderer, seal.pointer, nil, &bannerRect)
+      drawThreeSliceH(seal, into: bannerRect, renderer: renderer)
       SDL_SetTextureColorMod(seal.pointer, 255, 255, 255)
     }
     drawText(
@@ -2099,11 +2099,11 @@ private final class PumkinRaidLinuxApp {
       renderer: renderer
     )
     let cols = 4
-    let pad = sc(28)
-    let gap = sc(12)
+    let pad = sc(44)
+    let gap = sc(14)
     let cellW = (cardW - pad * 2 - gap * Int32(cols - 1)) / Int32(cols)
-    let cellH = sc(118)
-    let startY = card.y + sc(82)
+    let cellH = sc(112)
+    let startY = card.y + sc(86)
     for (idx, sticker) in StickerCatalog.all.enumerated() {
       let col = Int32(idx % cols)
       let row = Int32(idx / cols)
@@ -2152,9 +2152,9 @@ private final class PumkinRaidLinuxApp {
       )
     }
     let closeBtn = SDL_Rect(
-      x: card.x + (cardW - sc(210)) / 2,
-      y: card.y + cardH - sc(34) - sc(44),
-      w: sc(210),
+      x: card.x + (cardW - sc(216)) / 2,
+      y: card.y + cardH - sc(42) - sc(44),
+      w: sc(216),
       h: sc(44)
     )
     drawButton(closeBtn, title: hintLabel("CLOSE", key: "ESC"), isPrimary: true, renderer: renderer)
@@ -2194,7 +2194,7 @@ private final class PumkinRaidLinuxApp {
           let tint: UInt8 = hovered ? 215 : 145
           SDL_SetTextureColorMod(cardTex.pointer, tint, tint, tint)
         }
-        SDL_RenderCopy(renderer, cardTex.pointer, nil, &r)
+        drawNineSlice(cardTex, into: r, cornerDest: sc(14), renderer: renderer)
         SDL_SetTextureColorMod(cardTex.pointer, 255, 255, 255)
       } else {
         SDL_SetRenderDrawColor(renderer, 26, 18, 44, selected ? 245 : 200)
@@ -2302,7 +2302,7 @@ private final class PumkinRaidLinuxApp {
       var pill = SDL_Rect(x: r.x + r.w - sc(10) - pillW, y: r.y + sc(5), w: pillW, h: r.h - sc(10))
       if let pillTex = secondaryButtonTex {
         SDL_SetTextureColorMod(pillTex.pointer, item.2.0, item.2.1, item.2.2)
-        SDL_RenderCopy(renderer, pillTex.pointer, nil, &pill)
+        drawThreeSliceH(pillTex, into: pill, renderer: renderer)
         SDL_SetTextureColorMod(pillTex.pointer, 255, 255, 255)
       } else {
         SDL_SetRenderDrawColor(renderer, item.2.0 / 4, item.2.1 / 4, item.2.2 / 4, 230)
@@ -2376,15 +2376,15 @@ private final class PumkinRaidLinuxApp {
       ]
     }
     drawModalShell(card: card, title: modalTitle, accent: accent, renderer: renderer)
-    let pad = sc(34)
+    let pad = sc(44)
     let closeBtn = SDL_Rect(
-      x: card.x + (cardW - sc(210)) / 2,
-      y: card.y + cardH - sc(34) - sc(44),
-      w: sc(210),
+      x: card.x + (cardW - sc(216)) / 2,
+      y: card.y + cardH - sc(42) - sc(44),
+      w: sc(216),
       h: sc(44)
     )
-    let listTop = card.y + sc(78)
-    let listBottom = closeBtn.y - sc(18)
+    let listTop = card.y + sc(84)
+    let listBottom = closeBtn.y - sc(20)
     let rowStep = max(sc(66), (listBottom - listTop) / 4)
     let rowH = max(sc(58), rowStep - sc(10))
     for (idx, row) in rows.enumerated() {
@@ -2939,6 +2939,60 @@ private final class PumkinRaidLinuxApp {
     }
   }
 
+  private func drawThreeSliceH(
+    _ tex: ManagedTexture,
+    into dest: SDL_Rect,
+    renderer: OpaquePointer
+  ) {
+    let sCap = max(1, min(tex.width / 3, tex.height * 45 / 100))
+    let dCap = min(
+      dest.w / 3,
+      max(4, Int32((Double(dest.h) * (Double(sCap) / Double(max(1, tex.height)))).rounded()))
+    )
+    let midSrcW = max(1, tex.width - sCap * 2)
+    let midDstW = max(0, dest.w - dCap * 2)
+    var sLeft = SDL_Rect(x: 0, y: 0, w: sCap, h: tex.height)
+    var dLeft = SDL_Rect(x: dest.x, y: dest.y, w: dCap, h: dest.h)
+    var sMid = SDL_Rect(x: sCap, y: 0, w: midSrcW, h: tex.height)
+    var dMid = SDL_Rect(x: dest.x + dCap, y: dest.y, w: midDstW, h: dest.h)
+    var sRight = SDL_Rect(x: tex.width - sCap, y: 0, w: sCap, h: tex.height)
+    var dRight = SDL_Rect(x: dest.x + dest.w - dCap, y: dest.y, w: dCap, h: dest.h)
+    SDL_RenderCopy(renderer, tex.pointer, &sLeft, &dLeft)
+    if midDstW > 0 {
+      SDL_RenderCopy(renderer, tex.pointer, &sMid, &dMid)
+    }
+    SDL_RenderCopy(renderer, tex.pointer, &sRight, &dRight)
+  }
+
+  private func drawNineSlice(
+    _ tex: ManagedTexture,
+    into dest: SDL_Rect,
+    cornerDest: Int32,
+    renderer: OpaquePointer
+  ) {
+    let sC = max(1, min(tex.width, tex.height) * 14 / 100)
+    let dC = max(4, min(cornerDest, min(dest.w, dest.h) / 3))
+    let sMidW = max(1, tex.width - sC * 2)
+    let sMidH = max(1, tex.height - sC * 2)
+    let dMidW = max(0, dest.w - dC * 2)
+    let dMidH = max(0, dest.h - dC * 2)
+    let sx = [0, sC, tex.width - sC]
+    let sw = [sC, sMidW, sC]
+    let sy = [0, sC, tex.height - sC]
+    let sh = [sC, sMidH, sC]
+    let dx = [dest.x, dest.x + dC, dest.x + dest.w - dC]
+    let dw = [dC, dMidW, dC]
+    let dy = [dest.y, dest.y + dC, dest.y + dest.h - dC]
+    let dh = [dC, dMidH, dC]
+    for row in 0..<3 where dh[row] > 0 {
+      for col in 0..<3 where dw[col] > 0 {
+        var src = SDL_Rect(x: sx[col], y: sy[row], w: sw[col], h: sh[row])
+        var dst = SDL_Rect(x: dx[col], y: dy[row], w: dw[col], h: dh[row])
+        SDL_RenderCopy(renderer, tex.pointer, &src, &dst)
+      }
+    }
+  }
+
   private func drawButton(
     _ rect: SDL_Rect,
     title: String,
@@ -2949,26 +3003,19 @@ private final class PumkinRaidLinuxApp {
     let scale = hovered ? 1.04 : 1.0
     let drawW = Int32((Double(rect.w) * scale).rounded())
     let drawH = Int32((Double(rect.h) * scale).rounded())
+    let r = SDL_Rect(
+      x: rect.x - (drawW - rect.w) / 2,
+      y: rect.y - (drawH - rect.h) / 2,
+      w: drawW,
+      h: drawH
+    )
     if let tex = isPrimary ? primaryButtonTex : secondaryButtonTex {
       let mod: UInt8 = hovered ? 255 : 228
       SDL_SetTextureColorMod(tex.pointer, mod, mod, mod)
-      drawFit(
-        tex,
-        centerX: rect.x + rect.w / 2,
-        centerY: rect.y + rect.h / 2,
-        maxWidth: drawW,
-        maxHeight: drawH,
-        angleDeg: 0,
-        renderer: renderer
-      )
+      drawThreeSliceH(tex, into: r, renderer: renderer)
       SDL_SetTextureColorMod(tex.pointer, 255, 255, 255)
     } else {
-      var r = SDL_Rect(
-        x: rect.x - (drawW - rect.w) / 2,
-        y: rect.y - (drawH - rect.h) / 2,
-        w: drawW,
-        h: drawH
-      )
+      var fillR = r
       SDL_SetRenderDrawColor(
         renderer,
         isPrimary ? 210 : 48,
@@ -2976,7 +3023,7 @@ private final class PumkinRaidLinuxApp {
         isPrimary ? 28 : 68,
         240
       )
-      SDL_RenderFillRect(renderer, &r)
+      SDL_RenderFillRect(renderer, &fillR)
     }
     drawText(
       title,
@@ -2999,7 +3046,7 @@ private final class PumkinRaidLinuxApp {
   ) {
     var bg = rect
     if let panel = panelTex {
-      SDL_RenderCopy(renderer, panel.pointer, nil, &bg)
+      drawNineSlice(panel, into: rect, cornerDest: sc(46), renderer: renderer)
       return
     }
     var shadow = SDL_Rect(x: rect.x + 6, y: rect.y + 8, w: rect.w, h: rect.h)
