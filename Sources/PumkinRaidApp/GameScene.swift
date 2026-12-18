@@ -1,6 +1,6 @@
 import Foundation
-import SwiftCoreGames
 import SpriteKit
+import SwiftCoreGames
 
 #if os(iOS)
   import CoreHaptics

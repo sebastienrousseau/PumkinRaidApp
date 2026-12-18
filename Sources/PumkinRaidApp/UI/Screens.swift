@@ -1,6 +1,6 @@
-import SwiftCoreGames
 import SpriteKit
 import SwiftCore
+import SwiftCoreGames
 import SwiftUI
 
 struct StartView: View {
@@ -206,9 +206,8 @@ struct SettingsView: View {
                     HStack(spacing: 10) {
                       TextField("Answer", text: $parentalGateAnswer)
                       Button("Verify") {
-                        if let parsed = Int(parentalGateAnswer.trimmingCharacters(in: .whitespaces)),
-                          parentalGateChallenge.verify(parsed)
-                        {
+                        let trimmed = parentalGateAnswer.trimmingCharacters(in: .whitespaces)
+                        if let parsed = Int(trimmed), parentalGateChallenge.verify(parsed) {
                           parentalGateUnlocked = true
                           showParentalGate = false
                         }

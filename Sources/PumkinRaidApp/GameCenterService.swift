@@ -1,7 +1,7 @@
 import Combine
-import SwiftCoreGames
 @preconcurrency import GameKit
 import OSLog
+import SwiftCoreGames
 
 #if os(macOS)
   import AppKit
