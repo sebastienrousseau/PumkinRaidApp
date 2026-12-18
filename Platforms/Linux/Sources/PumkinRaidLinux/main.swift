@@ -2032,34 +2032,70 @@ private final class PumkinRaidLinuxApp {
     }
   }
 
-  private func renderStickerBookModal(renderer: OpaquePointer) {
+  private func themeModalAccent() -> (UInt8, UInt8, UInt8) {
+    switch leaderboard.selectedDojoIndex {
+    case 1: return (95, 215, 255)
+    case 2: return (115, 245, 125)
+    default: return (255, 175, 65)
+    }
+  }
+
+  private func drawModalShell(
+    card: SDL_Rect,
+    title: String,
+    accent: (UInt8, UInt8, UInt8),
+    renderer: OpaquePointer
+  ) {
     var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
-    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 210)
+    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 205)
     SDL_RenderFillRect(renderer, &veil)
 
-    let cardW = min(sc(760), windowWidth - sc(40))
-    let cardH = min(sc(580), windowHeight - sc(32))
-    var card = SDL_Rect(
+    drawDojoCard(card, headerHeight: sc(64), accent: accent, renderer: renderer)
+    let bannerW = min(sc(430), card.w - sc(110))
+    let bannerH = sc(40)
+    if let seal = sealBannerTex {
+      var bannerRect = SDL_Rect(
+        x: card.x + (card.w - bannerW) / 2,
+        y: card.y + sc(22),
+        w: bannerW,
+        h: bannerH
+      )
+      SDL_SetTextureColorMod(seal.pointer, 220, 235, 255)
+      SDL_RenderCopy(renderer, seal.pointer, nil, &bannerRect)
+      SDL_SetTextureColorMod(seal.pointer, 255, 255, 255)
+    }
+    drawText(
+      title,
+      font: fontSmall,
+      x: card.x + card.w / 2,
+      y: card.y + sc(42),
+      color: SDL_Color(r: 255, g: 238, b: 175, a: 255),
+      centered: true,
+      vCentered: true,
+      scaleMultiplier: fittedScale(
+        for: title,
+        font: fontSmall,
+        maxWidth: bannerW - sc(36),
+        preferred: 0.88
+      ),
+      renderer: renderer
+    )
+  }
+
+  private func renderStickerBookModal(renderer: OpaquePointer) {
+    let cardW = min(sc(760), windowWidth - sc(48))
+    let cardH = min(sc(610), windowHeight - sc(32))
+    let card = SDL_Rect(
       x: (windowWidth - cardW) / 2,
       y: (windowHeight - cardH) / 2,
       w: cardW,
       h: cardH
     )
-    if let tex = panelTex {
-      SDL_RenderCopy(renderer, tex.pointer, nil, &card)
-    } else {
-      SDL_SetRenderDrawColor(renderer, 20, 14, 34, 248)
-      SDL_RenderFillRect(renderer, &card)
-    }
     let unlockedCount = StickerCatalog.unlocked(totalSlices: leaderboard.totalSliced).count
-    drawText(
-      "STICKER BOOK (\(unlockedCount)/\(StickerCatalog.all.count))",
-      font: fontMedium,
-      x: windowWidth / 2,
-      y: card.y + sc(42),
-      color: SDL_Color(r: 255, g: 218, b: 96, a: 255),
-      centered: true,
-      vCentered: true,
+    drawModalShell(
+      card: card,
+      title: "STICKER BOOK (\(unlockedCount)/\(StickerCatalog.all.count))",
+      accent: themeModalAccent(),
       renderer: renderer
     )
     let cols = 4
@@ -2115,45 +2151,21 @@ private final class PumkinRaidLinuxApp {
         renderer: renderer
       )
     }
-    drawText(
-      "PRESS S, ESC, OR CLICK TO CLOSE",
-      font: fontSmall,
-      x: windowWidth / 2,
-      y: card.y + cardH - sc(32),
-      color: SDL_Color(r: 185, g: 198, b: 225, a: 220),
-      centered: true,
-      scaleMultiplier: 0.72,
-      renderer: renderer
+    let closeBtn = SDL_Rect(
+      x: card.x + (cardW - sc(210)) / 2,
+      y: card.y + cardH - sc(34) - sc(44),
+      w: sc(210),
+      h: sc(44)
     )
+    drawButton(closeBtn, title: hintLabel("CLOSE", key: "ESC"), isPrimary: true, renderer: renderer)
   }
 
   private func renderDojoModal(renderer: OpaquePointer) {
-    var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
-    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 205)
-    SDL_RenderFillRect(renderer, &veil)
-
     let modal = dojoModalLayout()
-    drawDojoCard(modal.card, headerHeight: sc(60), accent: (85, 245, 165), renderer: renderer)
-    if let seal = sealBannerTex {
-      var bannerRect = SDL_Rect(
-        x: modal.card.x + (modal.card.w - sc(380)) / 2,
-        y: modal.card.y + sc(22),
-        w: sc(380),
-        h: sc(38)
-      )
-      SDL_SetTextureColorMod(seal.pointer, 195, 235, 255)
-      SDL_RenderCopy(renderer, seal.pointer, nil, &bannerRect)
-      SDL_SetTextureColorMod(seal.pointer, 255, 255, 255)
-    }
-    drawText(
-      "SETTINGS & GAME WORLDS",
-      font: fontSmall,
-      x: modal.card.x + modal.card.w / 2,
-      y: modal.card.y + sc(41),
-      color: SDL_Color(r: 255, g: 232, b: 145, a: 255),
-      centered: true,
-      vCentered: true,
-      scaleMultiplier: 0.90,
+    drawModalShell(
+      card: modal.card,
+      title: "SETTINGS & GAME WORLDS",
+      accent: themeModalAccent(),
       renderer: renderer
     )
 
@@ -2262,23 +2274,31 @@ private final class PumkinRaidLinuxApp {
       let item = entries[idx]
       let hovered = contains(rowRect, x: mouseX, y: mouseY)
       var r = rowRect
-      SDL_SetRenderDrawColor(renderer, 20, 14, 38, hovered ? 235 : 175)
+      SDL_SetRenderDrawColor(renderer, hovered ? 36 : 26, hovered ? 28 : 20, hovered ? 64 : 48, 225)
       SDL_RenderFillRect(renderer, &r)
-      var accentBar = SDL_Rect(x: r.x, y: r.y + sc(6), w: sc(4), h: r.h - sc(12))
-      SDL_SetRenderDrawColor(renderer, item.2.0, item.2.1, item.2.2, hovered ? 255 : 185)
+      SDL_SetRenderDrawColor(
+        renderer,
+        hovered ? item.2.0 : 88,
+        hovered ? item.2.1 : 102,
+        hovered ? item.2.2 : 145,
+        hovered ? 215 : 135
+      )
+      SDL_RenderDrawRect(renderer, &r)
+      var accentBar = SDL_Rect(x: r.x + sc(2), y: r.y + sc(5), w: sc(5), h: r.h - sc(10))
+      SDL_SetRenderDrawColor(renderer, item.2.0, item.2.1, item.2.2, hovered ? 255 : 210)
       SDL_RenderFillRect(renderer, &accentBar)
       drawText(
         item.0,
         font: fontSmall,
-        x: r.x + sc(16),
+        x: r.x + sc(18),
         y: r.y + r.h / 2,
-        color: SDL_Color(r: 235, g: 242, b: 255, a: 255),
+        color: SDL_Color(r: 238, g: 244, b: 255, a: 255),
         centered: false,
         vCentered: true,
         scaleMultiplier: 0.78,
         renderer: renderer
       )
-      let pillW = item.3 ? sc(92) : sc(178)
+      let pillW = item.3 ? sc(86) : sc(184)
       var pill = SDL_Rect(x: r.x + r.w - sc(10) - pillW, y: r.y + sc(5), w: pillW, h: r.h - sc(10))
       if let pillTex = secondaryButtonTex {
         SDL_SetTextureColorMod(pillTex.pointer, item.2.0, item.2.1, item.2.2)
@@ -2323,19 +2343,14 @@ private final class PumkinRaidLinuxApp {
   }
 
   private func renderHowToPlayModal(renderer: OpaquePointer) {
-    var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
-    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 195)
-    SDL_RenderFillRect(renderer, &veil)
-
-    let cardW = min(sc(680), windowWidth - sc(48))
-    let cardH = sc(408)
+    let cardW = min(sc(720), windowWidth - sc(48))
+    let cardH = min(sc(560), windowHeight - sc(36))
     let card = SDL_Rect(x: (windowWidth - cardW) / 2, y: (windowHeight - cardH) / 2, w: cardW, h: cardH)
-    let accent: (UInt8, UInt8, UInt8)
+    let accent = themeModalAccent()
     let modalTitle: String
     let rows: [(ManagedTexture?, String, String, (UInt8, UInt8, UInt8))]
     switch leaderboard.selectedDojoIndex {
     case 1:
-      accent = (95, 215, 255)
       modalTitle = "HOW TO PLAY • SNOWMAN DODGE"
       rows = [
         (winterHeroTex, "SLEDDING SNOWMAN", "Swipe across flying snowballs to burst them & chain 3X combos!", (95, 215, 255)),
@@ -2344,7 +2359,6 @@ private final class PumkinRaidLinuxApp {
         (winterPowerTex, "SKIING SNOWMAN BOOSTS", "Slows snowstorms (Freeze), doubles points (2X), or triggers Snow Frenzy!", (125, 245, 195)),
       ]
     case 2:
-      accent = (115, 245, 125)
       modalTitle = "HOW TO PLAY • UGLY DUCKLING"
       rows = [
         (duckHeroTex, "SPRING POND SPLASH", "Swipe across the pond to slice floating targets & chain 3X combos!", (115, 245, 125)),
@@ -2353,8 +2367,7 @@ private final class PumkinRaidLinuxApp {
         (duckPower1Tex, "GOLDEN DUCK POWER-UPS", "Triggers Pond Freeze, Double Points (2X), or Spring Frenzy waves!", (95, 225, 255)),
       ]
     default:
-      accent = (255, 175, 65)
-      modalTitle = "HOW TO PLAY • PUMKIN RAID"
+      modalTitle = "HOW TO PLAY • PUMPKIN RAID"
       rows = [
         (ectoplasmBladeTex, "ECTOPLASM SLASH", "Hold & drag anywhere to cleave pumpkins & chain 3X combos.", (85, 240, 175)),
         (pumpkinTextures.first, "HAUNTED PUMPKINS", "Slice before they drop! Colliding with the Ghost also costs a life.", (255, 175, 65)),
@@ -2362,26 +2375,34 @@ private final class PumkinRaidLinuxApp {
         (sweetTextures.count >= 3 ? sweetTextures[2] : sweetTextures.first, "HALLOWEEN SWEETS", "Peppermint = Freeze, Green Candy = 2X Score, Candy Corn = Frenzy!", (95, 225, 255)),
       ]
     }
-    drawDojoCard(card, headerHeight: sc(48), accent: accent, renderer: renderer)
-    drawText(
-      modalTitle,
-      font: fontSmall,
-      x: card.x + card.w / 2,
-      y: card.y + sc(24),
-      color: SDL_Color(r: 255, g: 222, b: 120, a: 255),
-      centered: true,
-      vCentered: true,
-      renderer: renderer
+    drawModalShell(card: card, title: modalTitle, accent: accent, renderer: renderer)
+    let pad = sc(34)
+    let closeBtn = SDL_Rect(
+      x: card.x + (cardW - sc(210)) / 2,
+      y: card.y + cardH - sc(34) - sc(44),
+      w: sc(210),
+      h: sc(44)
     )
+    let listTop = card.y + sc(78)
+    let listBottom = closeBtn.y - sc(18)
+    let rowStep = max(sc(66), (listBottom - listTop) / 4)
+    let rowH = max(sc(58), rowStep - sc(10))
     for (idx, row) in rows.enumerated() {
-      let ry = card.y + sc(70) + Int32(idx) * sc(68)
+      var r = SDL_Rect(x: card.x + pad, y: listTop + Int32(idx) * rowStep, w: cardW - pad * 2, h: rowH)
+      SDL_SetRenderDrawColor(renderer, 26, 20, 48, 225)
+      SDL_RenderFillRect(renderer, &r)
+      SDL_SetRenderDrawColor(renderer, row.3.0, row.3.1, row.3.2, 130)
+      SDL_RenderDrawRect(renderer, &r)
+      var accentBar = SDL_Rect(x: r.x + sc(2), y: r.y + sc(6), w: sc(5), h: r.h - sc(12))
+      SDL_SetRenderDrawColor(renderer, row.3.0, row.3.1, row.3.2, 220)
+      SDL_RenderFillRect(renderer, &accentBar)
       if let icon = row.0 {
         drawFit(
           icon,
-          centerX: card.x + sc(48),
-          centerY: ry + sc(24),
-          maxWidth: sc(48),
-          maxHeight: sc(48),
+          centerX: r.x + sc(42),
+          centerY: r.y + r.h / 2,
+          maxWidth: min(sc(48), r.h - sc(14)),
+          maxHeight: min(sc(48), r.h - sc(14)),
           angleDeg: 0,
           renderer: renderer
         )
@@ -2389,39 +2410,32 @@ private final class PumkinRaidLinuxApp {
       drawText(
         row.1,
         font: fontSmall,
-        x: card.x + sc(88),
-        y: ry + sc(4),
+        x: r.x + sc(80),
+        y: r.y + r.h * 32 / 100,
         color: SDL_Color(r: row.3.0, g: row.3.1, b: row.3.2, a: 255),
         centered: false,
-        scaleMultiplier: 0.9,
+        vCentered: true,
+        scaleMultiplier: 0.86,
         renderer: renderer
       )
       drawText(
         row.2,
         font: fontSmall,
-        x: card.x + sc(88),
-        y: ry + sc(30),
-        color: SDL_Color(r: 225, g: 235, b: 250, a: 235),
+        x: r.x + sc(80),
+        y: r.y + r.h * 68 / 100,
+        color: SDL_Color(r: 228, g: 236, b: 252, a: 240),
         centered: false,
+        vCentered: true,
         scaleMultiplier: fittedScale(
           for: row.2,
           font: fontSmall,
-          maxWidth: card.w - sc(112),
-          preferred: 0.78
+          maxWidth: r.w - sc(98),
+          preferred: 0.74
         ),
         renderer: renderer
       )
     }
-    drawText(
-      "CLICK ANYWHERE OR PRESS ESC TO CLOSE",
-      font: fontSmall,
-      x: card.x + card.w / 2,
-      y: card.y + card.h - sc(30),
-      color: SDL_Color(r: 185, g: 210, b: 245, a: 205),
-      centered: true,
-      scaleMultiplier: 0.8,
-      renderer: renderer
-    )
+    drawButton(closeBtn, title: hintLabel("GOT IT", key: "ESC"), isPrimary: true, renderer: renderer)
   }
 
   private func renderArena(renderer: OpaquePointer, shakeX: Int32, shakeY: Int32) {
