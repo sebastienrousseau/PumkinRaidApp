@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 #if os(macOS)
   import AppKit
@@ -205,7 +205,7 @@ final class AppModel: ObservableObject {
     arcadeLoadoutStore.save(arcadeLoadout)
   }
 
-  func equipDojo(_ dojo: DojoTheme) {
+  func equipDojo(_ dojo: StageTheme) {
     guard arcadeLoadout.equipDojo(dojo.rawValue) else { return }
     arcadeLoadoutStore.save(arcadeLoadout)
   }

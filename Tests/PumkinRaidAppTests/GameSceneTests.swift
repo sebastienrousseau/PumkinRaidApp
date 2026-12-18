@@ -1,4 +1,4 @@
-import GameEngineLib
+import SwiftCoreGames
 import SpriteKit
 import XCTest
 

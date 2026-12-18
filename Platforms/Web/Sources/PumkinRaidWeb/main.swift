@@ -1,5 +1,5 @@
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 import JavaScriptEventLoop
 import JavaScriptKit
 import SwiftCore
@@ -54,7 +54,7 @@ private final class BrowserGame {
   private let canvas: JSObject
   private let context: JSObject
   private var simulation: GameSimulation
-  private var fruitEngine = FruitSliceEngine(seed: 0, mode: .classic, world: .pumpkinRaid)
+  private var fruitEngine = SliceEngine(seed: 0, mode: .classic, world: .pumpkinRaid)
   private var activeWorld: GameWorldTheme = .pumpkinRaid
   private var kidModeEnabled = false
   private var currentMode = GameMode.classicRaid
@@ -212,9 +212,9 @@ private final class BrowserGame {
       ? dailySeed()
       : UInt64(Date.now.timeIntervalSince1970 * 1_000_000)
     simulation = GameSimulation(seed: seed, mode: mode)
-    let fruitMode: FruitNinjaMode =
+    let fruitMode: ArcadeMode =
       mode == .spiritZen ? .zen : (mode == .classicRaid ? .classic : .arcade)
-    fruitEngine = FruitSliceEngine(
+    fruitEngine = SliceEngine(
       seed: seed,
       mode: fruitMode,
       world: activeWorld,

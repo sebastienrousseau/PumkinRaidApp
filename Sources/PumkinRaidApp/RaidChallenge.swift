@@ -1,5 +1,5 @@
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 struct RaidChallenge: Equatable, Codable {
   let seed: UInt64

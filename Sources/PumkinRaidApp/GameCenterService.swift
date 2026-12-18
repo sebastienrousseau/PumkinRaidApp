@@ -1,5 +1,5 @@
 import Combine
-import GameEngineLib
+import SwiftCoreGames
 @preconcurrency import GameKit
 import OSLog
 

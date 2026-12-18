@@ -1,5 +1,5 @@
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 import SpriteKit
 
 #if os(iOS)
@@ -13,7 +13,7 @@ import SpriteKit
   import UIKit
 #endif
 
-/// SpriteKit rendering host for the authoritative GameEngineLib simulation.
+/// SpriteKit rendering host for the authoritative SwiftCoreGames simulation.
 /// This type renders state and translates physical controls; it does not score,
 /// spawn, or resolve collisions independently.
 struct CosmeticLoadout: Equatable {
@@ -55,7 +55,7 @@ final class GameScene: SKScene {
   private let worldTheme: GameWorldTheme
   private let kidMode: Bool
   private var simulation: GameSimulation
-  private var fruitEngine: FruitSliceEngine
+  private var fruitEngine: SliceEngine
   private let world = SKNode()
   private let splatterLayer = SKNode()
   private let effectsLayer = SKNode()
@@ -105,7 +105,7 @@ final class GameScene: SKScene {
     seed: UInt64? = nil,
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
     blade: BladeStyle = .classic,
-    dojo: DojoTheme = .graveyardMoon,
+    dojo: StageTheme = .graveyardMoon,
     world: GameWorldTheme = .pumpkinRaid,
     kidMode: Bool = false
   ) {
@@ -126,7 +126,7 @@ final class GameScene: SKScene {
       blade: blade,
       dojo: dojo
     )
-    fruitEngine = FruitSliceEngine(
+    fruitEngine = SliceEngine(
       seed: runSeed,
       mode: Self.fruitMode(for: mode),
       blade: blade,
@@ -139,7 +139,7 @@ final class GameScene: SKScene {
     backgroundColor = .black
   }
 
-  private static func fruitMode(for mode: GameMode) -> FruitNinjaMode {
+  private static func fruitMode(for mode: GameMode) -> ArcadeMode {
     switch mode {
     case .spiritZen: return .zen
     case .moonRush, .dailyHaunt, .bossRaid: return .arcade

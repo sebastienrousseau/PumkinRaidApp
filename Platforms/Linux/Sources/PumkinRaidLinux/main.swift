@@ -3,10 +3,10 @@
 
 import CSDL2
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 import SwiftCore
 
-private final class FruitNinjaLinuxApp {
+private final class PumkinRaidLinuxApp {
   private var window: OpaquePointer?
   private var renderer: OpaquePointer?
   private var fontLarge: OpaquePointer?
@@ -87,8 +87,8 @@ private final class FruitNinjaLinuxApp {
   private var windowWidth: Int32 = 1_120
   private var windowHeight: Int32 = 720
   private var screen: AppScreen = .menu
-  private var selectedMode: FruitNinjaMode = .classic
-  private var engine = FruitSliceEngine(seed: 1, mode: .classic)
+  private var selectedMode: ArcadeMode = .classic
+  private var engine = SliceEngine(seed: 1, mode: .classic)
 
   // Ghost blade-wielding hero state (purely visual — never causes self-collision deaths).
   private var ghostPos = Vector2(x: 0.5, y: 0.72)
@@ -617,7 +617,7 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
-  private func startRun(mode: FruitNinjaMode) {
+  private func startRun(mode: ArcadeMode) {
     selectedMode = mode
     isPaused = false
     pointerDown = false
@@ -632,7 +632,7 @@ private final class FruitNinjaLinuxApp {
     let seed = UInt64(Date().timeIntervalSince1970 * 1_000_000)
     heroCheerRemaining = 0
     lastUnlockedStickers = []
-    engine = FruitSliceEngine(
+    engine = SliceEngine(
       seed: seed,
       mode: mode,
       blade: leaderboard.currentBlade,
@@ -1155,11 +1155,11 @@ private final class FruitNinjaLinuxApp {
     }
   }
 
-  private func handleEvents(_ events: [FruitNinjaEvent]) {
+  private func handleEvents(_ events: [SliceEvent]) {
     for event in events {
       switch event {
       case .sliced(let id, let kind, let pos, let angle, _):
-        if kind == .pumpkin {
+        if kind == .target {
           playSFX(sliceChunks.randomElement() ?? sliceSFX, at: pos)
           spawnSplitHalves(at: pos, cutAngle: angle)
           cutFlashes.append(CutFlash(x: pos.x, y: pos.y, angle: angle, life: 0.16))
@@ -2342,7 +2342,7 @@ private final class FruitNinjaLinuxApp {
       switch item.kind {
       case .bomb: col = (255, 55, 95)
       case .power: col = (85, 235, 255)
-      case .pumpkin: col = (255, 165, 45)
+      case .target: col = (255, 165, 45)
       }
       SDL_SetRenderDrawColor(renderer, col.0, col.1, col.2, 220)
       fillCircle(renderer: renderer, cx: tx, cy: ty, radius: pulseR)
@@ -2358,7 +2358,7 @@ private final class FruitNinjaLinuxApp {
       let deg = item.rotation * 180.0 / .pi
 
       switch item.kind {
-      case .pumpkin:
+      case .target:
         let isBoss = item.maxHitPoints > 1
         if isBoss {
           let pulse = Int32(sin(animationClock * 8.0) * 6.0)
@@ -3608,4 +3608,4 @@ private final class FruitNinjaLinuxApp {
   }
 }
 
-exit(FruitNinjaLinuxApp().run())
+exit(PumkinRaidLinuxApp().run())

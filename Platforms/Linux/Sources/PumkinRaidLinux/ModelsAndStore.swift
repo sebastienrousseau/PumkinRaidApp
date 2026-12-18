@@ -3,7 +3,7 @@
 
 import CSDL2
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 enum AppScreen {
   case menu
@@ -122,7 +122,7 @@ struct FloatingCallout {
 }
 
 struct ButtonRect {
-  let mode: FruitNinjaMode
+  let mode: ArcadeMode
   let rect: SDL_Rect
   let title: String
   let subtitle: String
@@ -186,11 +186,11 @@ struct LeaderboardStore: Codable {
     colorAssistIndex = (colorAssistIndex + 1) % ColorAssistMode.allCases.count
   }
 
-  func ghostPath(for mode: FruitNinjaMode, world: Int) -> [GhostSample] {
+  func ghostPath(for mode: ArcadeMode, world: Int) -> [GhostSample] {
     ghostPaths[Self.key(for: mode, world: world)] ?? []
   }
 
-  static func key(for mode: FruitNinjaMode, world: Int = 0) -> String {
+  static func key(for mode: ArcadeMode, world: Int = 0) -> String {
     let m: String
     switch mode {
     case .classic: m = "classic"
@@ -200,11 +200,11 @@ struct LeaderboardStore: Codable {
     return world <= 0 ? m : "w\(world)_\(m)"
   }
 
-  func bestScore(for mode: FruitNinjaMode, world: Int = 0) -> Int {
+  func bestScore(for mode: ArcadeMode, world: Int = 0) -> Int {
     modes[Self.key(for: mode, world: world)]?.first?.score ?? 0
   }
 
-  func entries(for mode: FruitNinjaMode, world: Int = 0) -> [ScoreEntry] {
+  func entries(for mode: ArcadeMode, world: Int = 0) -> [ScoreEntry] {
     modes[Self.key(for: mode, world: world)] ?? []
   }
 
@@ -224,8 +224,8 @@ struct LeaderboardStore: Codable {
     return isBladeUnlocked(idx) ? all[idx] : .classic
   }
 
-  var currentDojo: DojoTheme {
-    let all = DojoTheme.allCases
+  var currentDojo: StageTheme {
+    let all = StageTheme.allCases
     let idx = max(0, min(all.count - 1, selectedDojoIndex))
     return isDojoUnlocked(idx) ? all[idx] : .graveyardMoon
   }
@@ -311,7 +311,7 @@ struct LeaderboardStore: Codable {
   }
 
   mutating func record(
-    mode: FruitNinjaMode,
+    mode: ArcadeMode,
     world: Int = 0,
     score: Int,
     sliced: Int,

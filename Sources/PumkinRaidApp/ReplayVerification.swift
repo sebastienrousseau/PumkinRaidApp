@@ -1,5 +1,5 @@
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 /// Lightweight anti-cheat sanity check applied before submitting unassisted runs
 /// to competitive leaderboards.

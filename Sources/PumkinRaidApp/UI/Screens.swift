@@ -1,4 +1,4 @@
-import GameEngineLib
+import SwiftCoreGames
 import SpriteKit
 import SwiftCore
 import SwiftUI
@@ -570,7 +570,7 @@ struct PlayerHubView: View {
       }
       Text("Dojos").font(RaidTypography.sectionTitle)
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
-        ForEach(DojoTheme.allCases, id: \.rawValue) { dojo in
+        ForEach(StageTheme.allCases, id: \.rawValue) { dojo in
           let unlocked = model.arcadeLoadout.unlockedDojoIDs.contains(dojo.rawValue)
           let equipped = model.arcadeLoadout.dojoTheme == dojo
           Button {
@@ -618,7 +618,7 @@ struct PlayerHubView: View {
     }
   }
 
-  private func dojoTitle(_ dojo: DojoTheme) -> String {
+  private func dojoTitle(_ dojo: StageTheme) -> String {
     switch dojo {
     case .graveyardMoon: "Graveyard Moon"
     case .autumnLantern: "Autumn Lantern"
@@ -734,7 +734,7 @@ struct GameView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
   @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-  let settings: GameEngineLib.GameSettings
+  let settings: SwiftCoreGames.GameSettings
   let mode: GameMode
   let seed: UInt64?
   let cosmetics: CosmeticLoadout
@@ -743,12 +743,12 @@ struct GameView: View {
   @State private var isPaused = false
 
   init(
-    settings: GameEngineLib.GameSettings,
+    settings: SwiftCoreGames.GameSettings,
     mode: GameMode,
     seed: UInt64? = nil,
     cosmetics: CosmeticLoadout = CosmeticLoadout(),
     blade: BladeStyle = .classic,
-    dojo: DojoTheme = .graveyardMoon,
+    dojo: StageTheme = .graveyardMoon,
     world: GameWorldTheme = .pumpkinRaid,
     kidMode: Bool = false,
     onGameOver: @escaping (RunSummary) -> Void

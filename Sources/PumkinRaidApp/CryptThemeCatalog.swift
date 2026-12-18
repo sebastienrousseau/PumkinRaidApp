@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import Foundation
-import GameEngineLib
+import SwiftCoreGames
 
 /// Ethical cosmetic & theme bundle catalog for StoreKit 2 and milestone unlocks.
 public struct CryptThemeProduct: Identifiable, Equatable, Sendable {
   public let id: String
-  public let theme: DojoTheme?
+  public let theme: StageTheme?
   public let title: String
   public let subtitle: String
   public let priceUSD: String
