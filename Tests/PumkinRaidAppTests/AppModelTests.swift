@@ -239,4 +239,25 @@ final class AppModelTests: XCTestCase {
     let restored = makeModel(defaults: defaults)
     XCTAssertEqual(restored.dailyChallenge, model.dailyChallenge)
   }
+
+  func testKidModeWorldSelectionAndStickersPersist() {
+    let defaults = makeDefaults()
+    let model = makeModel(defaults: defaults)
+    model.kidModeEnabled = true
+    model.selectedWorld = .snowmanDodge
+    model.finishGame(
+      RunSummary(
+        mode: .classicRaid,
+        score: 300,
+        statistics: SessionStatistics(destroyed: 12, nearMisses: 1, bestCombo: 3),
+        durationTicks: 120,
+        replayDigest: 7,
+        assisted: false
+      )
+    )
+    XCTAssertEqual(model.unlockedStickers.map(\.id), ["candy-corn-crown"])
+    let restored = makeModel(defaults: defaults)
+    XCTAssertTrue(restored.kidModeEnabled)
+    XCTAssertEqual(restored.selectedWorld, .snowmanDodge)
+  }
 }
