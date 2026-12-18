@@ -76,6 +76,7 @@ private final class PumkinRaidLinuxApp {
   private var running = true
   private var isPaused = false
   private var showHowToPlay = false
+  private var showStickerBook = false
   private var showDojoModal = false
   private var gameOverClock = 0.0
   private var lastInputDevice: InputDevice = .pointer
@@ -700,7 +701,7 @@ private final class PumkinRaidLinuxApp {
       trails.append(
         TrailSegment(from: prev, to: next, life: 0.20, width: min(3.2, max(1.0, dist * 46.0)))
       )
-      if screen == .menu, !showHowToPlay, !showDojoModal {
+      if screen == .menu, !showHowToPlay, !showDojoModal, !showStickerBook {
         checkMenuSlice(from: prev, to: next)
       } else if screen == .playing, !isPaused {
         handleEvents(engine.slice(from: prev, to: next, isFreshFlick: freshFlick))
@@ -803,7 +804,7 @@ private final class PumkinRaidLinuxApp {
         if !isPaused {
           ghostTarget = point
         }
-        if screen == .menu, !showHowToPlay, !showDojoModal, pointerDown {
+        if screen == .menu, !showHowToPlay, !showDojoModal, !showStickerBook, pointerDown {
           if let previous = lastPointer {
             let dx = point.x - previous.x
             let dy = point.y - previous.y
@@ -894,9 +895,10 @@ private final class PumkinRaidLinuxApp {
     case SDL_Keycode(SDLK_ESCAPE.rawValue), SDL_Keycode(SDLK_p.rawValue):
       if screen == .playing {
         setPaused(!isPaused)
-      } else if screen == .menu && (showHowToPlay || showDojoModal) {
+      } else if screen == .menu && (showHowToPlay || showDojoModal || showStickerBook) {
         showHowToPlay = false
         showDojoModal = false
+        showStickerBook = false
       } else if screen == .gameOver, key == SDL_Keycode(SDLK_ESCAPE.rawValue) {
         screen = .menu
       } else if screen == .menu, key == SDL_Keycode(SDLK_ESCAPE.rawValue) {
@@ -910,7 +912,14 @@ private final class PumkinRaidLinuxApp {
     case SDL_Keycode(SDLK_o.rawValue):
       if screen == .menu {
         showHowToPlay = false
+        showStickerBook = false
         showDojoModal.toggle()
+      }
+    case SDL_Keycode(SDLK_s.rawValue):
+      if screen == .menu {
+        showHowToPlay = false
+        showDojoModal = false
+        showStickerBook.toggle()
       }
     case SDL_Keycode(SDLK_q.rawValue):
       if screen == .playing && isPaused {
@@ -1099,6 +1108,10 @@ private final class PumkinRaidLinuxApp {
   }
 
   private func handleMenuClick(x: Int32, y: Int32) {
+    if showStickerBook {
+      showStickerBook = false
+      return
+    }
     if showHowToPlay {
       showHowToPlay = false
       return
@@ -2007,9 +2020,106 @@ private final class PumkinRaidLinuxApp {
 
     if showHowToPlay {
       renderHowToPlayModal(renderer: renderer)
+    } else if showStickerBook {
+      renderStickerBookModal(renderer: renderer)
     } else if showDojoModal {
       renderDojoModal(renderer: renderer)
     }
+  }
+
+  private func renderStickerBookModal(renderer: OpaquePointer) {
+    var veil = SDL_Rect(x: 0, y: 0, w: windowWidth, h: windowHeight)
+    SDL_SetRenderDrawColor(renderer, 6, 4, 14, 210)
+    SDL_RenderFillRect(renderer, &veil)
+
+    let cardW = min(sc(760), windowWidth - sc(40))
+    let cardH = min(sc(580), windowHeight - sc(32))
+    let card = SDL_Rect(
+      x: (windowWidth - cardW) / 2,
+      y: (windowHeight - cardH) / 2,
+      w: cardW,
+      h: cardH
+    )
+    if let tex = panelTex {
+      SDL_RenderCopy(renderer, tex.pointer, nil, &card)
+    } else {
+      SDL_SetRenderDrawColor(renderer, 20, 14, 34, 248)
+      SDL_RenderFillRect(renderer, &card)
+    }
+    let unlockedCount = StickerCatalog.unlocked(totalSlices: leaderboard.totalSliced).count
+    drawText(
+      "STICKER BOOK (\(unlockedCount)/\(StickerCatalog.all.count))",
+      font: fontMedium,
+      x: windowWidth / 2,
+      y: card.y + sc(42),
+      color: SDL_Color(r: 255, g: 218, b: 96, a: 255),
+      centered: true,
+      vCentered: true,
+      renderer: renderer
+    )
+    let cols = 4
+    let pad = sc(28)
+    let gap = sc(12)
+    let cellW = (cardW - pad * 2 - gap * Int32(cols - 1)) / Int32(cols)
+    let cellH = sc(118)
+    let startY = card.y + sc(82)
+    for (idx, sticker) in StickerCatalog.all.enumerated() {
+      let col = Int32(idx % cols)
+      let row = Int32(idx / cols)
+      var cell = SDL_Rect(
+        x: card.x + pad + col * (cellW + gap),
+        y: startY + row * (cellH + gap),
+        w: cellW,
+        h: cellH
+      )
+      let unlocked = leaderboard.totalSliced >= sticker.requiredSlices
+      SDL_SetRenderDrawColor(renderer, unlocked ? 42 : 20, unlocked ? 30 : 16, unlocked ? 62 : 34, 230)
+      SDL_RenderFillRect(renderer, &cell)
+      let borderCol: (UInt8, UInt8, UInt8) =
+        unlocked ? (255, 198, 72) : (82, 92, 125)
+      SDL_SetRenderDrawColor(renderer, borderCol.0, borderCol.1, borderCol.2, unlocked ? 245 : 140)
+      SDL_RenderDrawRect(renderer, &cell)
+      drawText(
+        sticker.world.seasonName,
+        font: fontSmall,
+        x: cell.x + cellW / 2,
+        y: cell.y + sc(24),
+        color: SDL_Color(r: unlocked ? 130 : 120, g: unlocked ? 235 : 130, b: 255, a: 230),
+        centered: true,
+        scaleMultiplier: 0.62,
+        renderer: renderer
+      )
+      drawText(
+        sticker.title,
+        font: fontSmall,
+        x: cell.x + cellW / 2,
+        y: cell.y + sc(56),
+        color: SDL_Color(r: unlocked ? 255 : 155, g: unlocked ? 238 : 160, b: unlocked ? 170 : 180, a: 255),
+        centered: true,
+        scaleMultiplier: fittedScale(for: sticker.title, font: fontSmall, maxWidth: cellW - sc(14), preferred: 0.68),
+        renderer: renderer
+      )
+      drawText(
+        unlocked ? "UNLOCKED!" : "\(sticker.requiredSlices) SLICES",
+        font: fontSmall,
+        x: cell.x + cellW / 2,
+        y: cell.y + sc(90),
+        color: SDL_Color(r: unlocked ? 95 : 145, g: unlocked ? 245 : 150, b: unlocked ? 165 : 175, a: 240),
+        centered: true,
+        scaleMultiplier: 0.58,
+        renderer: renderer
+      )
+    }
+    drawText(
+      "PRESS S, ESC, OR CLICK TO CLOSE",
+      font: fontSmall,
+      x: windowWidth / 2,
+      y: card.y + cardH - sc(32),
+      color: SDL_Color(r: 185, g: 198, b: 225, a: 220),
+      centered: true,
+      scaleMultiplier: 0.72,
+      renderer: renderer
+    )
   }
 
   private func renderDojoModal(renderer: OpaquePointer) {

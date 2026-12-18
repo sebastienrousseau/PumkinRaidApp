@@ -160,6 +160,16 @@ private final class BrowserGame {
         let dy = point.y - previous.y
         if (dx * dx + dy * dy) >= 0.0004 {
           self.inputRouter.enqueue(.slice(from: previous, to: point))
+          if !self.simulation.state.isPaused, !self.fruitEngine.isGameOver {
+            let cw = max(1.0, self.canvas.width.number ?? 1280.0)
+            let ch = max(1.0, self.canvas.height.number ?? 720.0)
+            _ = self.fruitEngine.slice(
+              from: previous,
+              to: point,
+              isFreshFlick: true,
+              aspectRatio: cw / ch
+            )
+          }
         }
       }
       self.lastPointerPosition = point

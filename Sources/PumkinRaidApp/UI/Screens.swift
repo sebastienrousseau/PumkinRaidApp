@@ -169,6 +169,32 @@ struct SettingsView: View {
                 )
                 .font(RaidTypography.support)
                 .foregroundStyle(.white.opacity(0.85))
+                LazyVGrid(
+                  columns: [GridItem(.adaptive(minimum: 140), spacing: 8)],
+                  spacing: 8
+                ) {
+                  ForEach(StickerCatalog.all, id: \.id) { sticker in
+                    let isUnlocked = model.arcadeLoadout.totalSlices >= sticker.requiredSlices
+                    VStack(alignment: .leading, spacing: 3) {
+                      Text(sticker.title)
+                        .font(RaidTypography.caption)
+                        .foregroundStyle(isUnlocked ? RaidTheme.amber : .white.opacity(0.5))
+                      Text(
+                        isUnlocked
+                          ? "\(sticker.world.seasonName) • UNLOCKED"
+                          : "Unlock at \(sticker.requiredSlices) slices"
+                      )
+                      .font(.caption2)
+                      .foregroundStyle(.white.opacity(isUnlocked ? 0.85 : 0.45))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(
+                      RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.white.opacity(isUnlocked ? 0.12 : 0.04))
+                    )
+                  }
+                }
                 if parentalGateUnlocked {
                   Text("Parent Gate Unlocked — External Store & Links Ready")
                     .font(RaidTypography.caption)

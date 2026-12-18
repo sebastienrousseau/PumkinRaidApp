@@ -866,6 +866,20 @@ final class GameScene: SKScene {
         if dx * dx + dy * dy > 4 {
           lastSwipeAngle = atan2(dy, dx)
         }
+        if !simulation.state.isPaused, !fruitEngine.isGameOver, size.height > 0 {
+          let ratio = Double(size.width / size.height)
+          let sliceEvents = fruitEngine.slice(
+            from: normalizedPoint(previous),
+            to: normalizedPoint(point),
+            isFreshFlick: dx * dx + dy * dy > 4,
+            aspectRatio: ratio
+          )
+          for event in sliceEvents {
+            if case .combo(let count, _, _) = event {
+              AudioManager.shared.playComboChime(combo: count, enabled: settings.effectsEnabled)
+            }
+          }
+        }
         drawBladeTrail(from: previous, to: point)
       }
     }

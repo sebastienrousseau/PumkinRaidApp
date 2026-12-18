@@ -14,7 +14,8 @@ let package = Package(
     .executable(name: "PumkinRaidApp", targets: ["PumkinRaidApp"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/sebastienrousseau/SwiftCoreGames.git", from: "0.1.0"),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCoreGames.git", from: "0.0.21"),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCoreWave.git", from: "0.0.8"),
     .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", from: "0.0.4"),
   ],
   targets: [
@@ -22,6 +23,7 @@ let package = Package(
       name: "PumkinRaidApp",
       dependencies: [
         .product(name: "SwiftCoreGames", package: "SwiftCoreGames"),
+        .product(name: "SwiftCoreWave", package: "SwiftCoreWave"),
         .product(name: "SwiftCore", package: "SwiftCore"),
       ],
       resources: [.process("Resources")]
