@@ -79,8 +79,7 @@ final class AppModel: ObservableObject {
     arcadeLoadout = arcadeLoadoutStore.load()
     hasCompletedTutorial = defaults.bool(forKey: Self.tutorialKey)
     kidModeEnabled = defaults.bool(forKey: Self.kidModeKey)
-    selectedWorld =
-      GameWorldTheme(rawValue: defaults.string(forKey: Self.worldKey) ?? "") ?? .pumpkinRaid
+    selectedWorld = GameWorldTheme.clamped(defaults.integer(forKey: Self.worldKey))
     equippedAuraID = defaults.string(forKey: Self.auraKey) ?? "aura.none"
     dailyChallenge =
       defaults.data(forKey: Self.dailyChallengeKey)

@@ -263,7 +263,7 @@ private final class BrowserGame {
       }
       let events = simulation.step(inputRouter.nextFrame())
       if !simulation.state.isPaused, !fruitEngine.isGameOver {
-        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.phantom.position)
+        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.ghost.position)
       }
       handleEvents(events)
       accumulator -= fixedDelta

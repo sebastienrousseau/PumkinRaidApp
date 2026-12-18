@@ -211,7 +211,7 @@ final class GameScene: SKScene {
     while accumulatedTime >= fixedDelta, steps < 6 {
       let events = simulation.step(continuousInputFrame())
       if !simulation.state.isPaused, !fruitEngine.isGameOver {
-        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.phantom.position)
+        _ = fruitEngine.step(deltaTime: fixedDelta, ghostPosition: simulation.state.ghost.position)
       }
       handle(events)
       accumulatedTime -= fixedDelta
