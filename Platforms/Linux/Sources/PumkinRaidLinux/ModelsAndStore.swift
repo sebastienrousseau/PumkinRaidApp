@@ -252,10 +252,10 @@ struct LeaderboardStore: Codable {
     return "ALL TRAILS & THEMES UNLOCKED!"
   }
 
-  func missionProgressSummary(bestCombo: Int, runParries: Int, runBlitz: Int) -> String {
-    let m1 = bestCombo >= 3 ? "DONE" : "\(bestCombo)/3"
-    let m2 = runParries >= 1 ? "DONE" : "0/1"
-    let m3 = runBlitz >= 2 ? "DONE" : "\(runBlitz)/2"
+  func missionProgressLine() -> String {
+    let m1 = modes.values.flatMap { $0 }.contains { $0.combo >= 3 } ? "DONE" : "0/1"
+    let m2 = totalParries >= 1 ? "DONE" : "0/1"
+    let m3 = bestBlitz >= 2 ? "DONE" : "0/1"
     return "MISSIONS: 3X COMBO [\(m1)] • PARRY BOMB [\(m2)] • BLITZ [\(m3)]"
   }
 
