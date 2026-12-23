@@ -450,6 +450,9 @@ final class GameScene: SKScene {
     case (.pumpkinRaid, .target): return "pumpkin-hd"
     case (.pumpkinRaid, .bomb): return "bomb-hd"
     case (.pumpkinRaid, .power): return "power-orb-hd"
+    case (.tuxArctic, .target): return "tux-target-hd"
+    case (.tuxArctic, .bomb): return "tux-hazard-hd"
+    case (.tuxArctic, .power): return "winter-power1-hd"
     }
   }
 

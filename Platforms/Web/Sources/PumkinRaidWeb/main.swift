@@ -578,6 +578,8 @@ private final class BrowserGame {
         context.fillStyle = "rgba(255,220,90,0.85)"
       case (.pumpkinRaid, .target):
         context.fillStyle = "rgba(255,152,48,0.85)"
+      case (.tuxArctic, .target):
+        context.fillStyle = "rgba(72,232,255,0.85)"
       }
       _ = context.fill!()
     }
@@ -589,6 +591,7 @@ private final class BrowserGame {
     case .snowmanDodge: suffix = "-winter"
     case .uglyDuckling: suffix = "-spring"
     case .pumpkinRaid: suffix = ""
+    case .tuxArctic: suffix = "-tux"
     }
     let path = "assets/\(base)\(suffix).wav"
     if let audioCtor = JSObject.global.Audio.function {
