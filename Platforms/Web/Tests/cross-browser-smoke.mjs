@@ -7,6 +7,14 @@ const engines = [
   ["WebKit", webkit],
 ];
 
+// The ghost moves only when the browser draws a frame, and a busy CI machine
+// can take longer than any fixed pause to draw one. Hold the input until the
+// ghost has moved, and fail only if it never does.
+const ghostMovesRightOf = (page, x) =>
+  page
+    .waitForFunction((from) => Number(document.documentElement.dataset.ghostX) > from, x, { timeout: 10_000 })
+    .then(() => true, () => false);
+
 for (const [name, browserType] of engines) {
   const browser = await browserType.launch({ headless: true });
   try {
@@ -66,13 +74,13 @@ for (const [name, browserType] of engines) {
     await page.waitForFunction(() => document.querySelector("#menu").classList.contains("hidden"));
     await page.waitForTimeout(360);
     await page.locator("#game").focus();
+    await page.waitForFunction(() => document.documentElement.dataset.ghostX !== undefined);
     const startingX = Number(await page.locator("html").getAttribute("data-ghost-x"));
     await page.keyboard.down("ArrowRight");
-    await page.waitForTimeout(500);
+    const keyboardMoved = await ghostMovesRightOf(page, startingX);
     await page.keyboard.up("ArrowRight");
     await page.waitForTimeout(160);
-    const keyboardX = Number(await page.locator("html").getAttribute("data-ghost-x"));
-    if (!(keyboardX > startingX)) throw new Error(`${name}: ArrowRight did not move the ghost`);
+    if (!keyboardMoved) throw new Error(`${name}: ArrowRight did not move the ghost`);
     await page.keyboard.press("Space");
     await page.keyboard.press("Enter");
 
@@ -86,11 +94,9 @@ for (const [name, browserType] of engines) {
     // Keep the drag active across several 60 Hz simulation ticks. Real pointer
     // input naturally spans frames; an immediate synthetic release can occur in
     // the same WebKit frame and intentionally clears the direct target.
-    await page.waitForTimeout(160);
+    const pointerMoved = await ghostMovesRightOf(page, ghostX);
     await page.mouse.up();
-    await page.waitForTimeout(250);
-    const pointerX = Number(await page.locator("html").getAttribute("data-ghost-x"));
-    if (!(pointerX > ghostX)) throw new Error(`${name}: pointer drag did not move the ghost`);
+    if (!pointerMoved) throw new Error(`${name}: pointer drag did not move the ghost`);
 
     if (errors.length) throw new Error(`${name}: ${errors.join(" | ")}`);
     console.log(`${name} passed: Wasm load, five modes, assets, keyboard movement, and pointer drag.`);
