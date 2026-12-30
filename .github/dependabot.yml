@@ -10,14 +10,29 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # The tag v0.2.0 holds older code than 0.0.5 (docs/MIGRATION.md in
+      # SwiftCore), and every update to it would pass the tests.
+      - dependency-name: "github.com/sebastienrousseau/swiftcore"
+        versions: [">= 0.1.0"]
   - package-ecosystem: "swift"
     directory: "/Platforms/Linux"
     schedule:
       interval: "weekly"
+    ignore:
+      # The tag v0.2.0 holds older code than 0.0.5 (docs/MIGRATION.md in
+      # SwiftCore), and every update to it would pass the tests.
+      - dependency-name: "github.com/sebastienrousseau/swiftcore"
+        versions: [">= 0.1.0"]
   - package-ecosystem: "swift"
     directory: "/Platforms/Web"
     schedule:
       interval: "weekly"
+    ignore:
+      # The tag v0.2.0 holds older code than 0.0.5 (docs/MIGRATION.md in
+      # SwiftCore), and every update to it would pass the tests.
+      - dependency-name: "github.com/sebastienrousseau/swiftcore"
+        versions: [">= 0.1.0"]
   - package-ecosystem: "npm"
     directory: "/Platforms/Web"
     schedule:
