@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Sebastien Rousseau -->
+<!-- SPDX-License-Identifier: Apache-2.0 OR MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="How to play Pumkin Raid: controls on every device, the five modes, pumpkins, saves and privacy.">
+  <title>Player guide - Pumkin Raid</title>
+  <style>
+    :root { color-scheme: light dark; --text: #1b1d2a; --back: #ffffff; --line: #8a8fa3; --link: #0a4a8a; }
+    @media (prefers-color-scheme: dark) { :root { --text: #f1f3f9; --back: #0b0e1c; --line: #6c7391; --link: #a9d4ff; } }
+    body { margin: 0; background: var(--back); color: var(--text); font: 1.05rem/1.6 system-ui, sans-serif; }
+    main, footer { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.2rem; }
+    h1 { line-height: 1.2; }
+    h2 { margin-top: 2.4rem; }
+    a { color: var(--link); }
+    a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+    .wide { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.8rem 0.5rem 0; text-align: left; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="./">Play in the browser</a></p>
+    <h1>Player guide</h1>
+    <p>You are a ghost in a night full of pumpkins. Slice through them, avoid being hit, and chain hits into combos.</p>
+
+    <h2 id="controls">Controls</h2>
+    <div class="wide">
+      <table>
+        <thead><tr><th scope="col">Device</th><th scope="col">Move</th><th scope="col">Attack</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Browser</th><td>Arrow keys, WASD, or drag the ghost</td><td>Space dashes, Return shrieks, drag to slice</td></tr>
+          <tr><th scope="row">Mac</th><td>Arrow keys, WASD, or drag</td><td>Click, or drag through a pumpkin</td></tr>
+          <tr><th scope="row">iPhone and iPad</th><td>Drag, tilt, or a keyboard</td><td>Tap, or swipe through a pumpkin</td></tr>
+          <tr><th scope="row">Apple TV</th><td>Siri Remote or a game controller</td><td>The same remote or controller</td></tr>
+          <tr><th scope="row">Linux</th><td>Arrow keys, WASD, or drag</td><td>Drag to slice, Space shrieks</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>On Linux, <code>pumkin-raid --help</code> and <code>man pumkin-raid</code> list every key.</p>
+
+    <h2 id="modes">Modes</h2>
+    <ul>
+      <li><strong>Classic Raid:</strong> waves that get harder until you run out of lives.</li>
+      <li><strong>Moon Rush:</strong> sixty seconds to score as much as you can.</li>
+      <li><strong>Spirit Zen:</strong> relaxed play; hits cost no lives.</li>
+      <li><strong>Daily Haunt:</strong> one raid a day, the same for everyone.</li>
+      <li><strong>Boss Raid:</strong> many armoured pumpkins that take more than one hit.</li>
+    </ul>
+
+    <h2 id="pumpkins">Pumpkins</h2>
+    <p>The ring around a pumpkin says what it does. An orange glow is a plain target. A blue ring is armoured and takes more than one hit. A red ring is cursed: hitting it costs a life.</p>
+
+    <h2 id="saves">Saves and privacy</h2>
+    <p>Scores and settings stay on your device. The game has no account, no advertising and no analytics. In the browser, the pictures load from cloudcdn.pro; if they cannot, the game draws plain shapes instead.</p>
+
+    <h2 id="help">Something is wrong</h2>
+    <p>Reload the page first: the browser game needs WebAssembly, which every current browser has. If that does not help, <a href="https://github.com/sebastienrousseau/PumkinRaidApp/issues/new/choose">report it</a> with your device and what you did.</p>
+  </main>
+  <footer>© 2026 <a href="https://sebastienrousseau.com/" rel="author">Sebastien Rousseau</a></footer>
+</body>
+</html>

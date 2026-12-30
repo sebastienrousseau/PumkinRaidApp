@@ -10,3 +10,15 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "swift"
+    directory: "/Platforms/Linux"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "swift"
+    directory: "/Platforms/Web"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/Platforms/Web"
+    schedule:
+      interval: "weekly"

@@ -555,11 +555,7 @@ private final class BrowserGame {
         _ = context.stroke!()
       }
 
-      if let image = document.getElementById("pumpkin-sprite-\(frame)").object,
-        image.complete.boolean == true
-      {
-        _ = context.drawImage!(image, x - radius, y - radius, radius * 2, radius * 2)
-      }
+      drawSprite("pumpkin-sprite-\(frame)", fallback: "#ff9828", x: x, y: y, radius: radius)
     }
     for item in fruitEngine.items {
       let x = item.position.x * width
@@ -686,11 +682,24 @@ private final class BrowserGame {
     let x = ghost.x * width
     let y = ghost.y * height
     let radius = minDim * 0.048
-    if let image = document.getElementById("ghost-sprite").object,
-      image.complete.boolean == true
+    drawSprite("ghost-sprite", fallback: "#f4f6ff", x: x, y: y, radius: radius)
+  }
+
+  /// Draws an image centred on a point, or a plain disc while it has not loaded.
+  ///
+  /// An image that failed to load is `complete` too, and drawing it throws, which
+  /// would end the game. Only a decoded image has a width.
+  private func drawSprite(_ id: String, fallback: String, x: Double, y: Double, radius: Double) {
+    if let image = document.getElementById(id).object,
+      image.complete.boolean == true, (image.naturalWidth.number ?? 0) > 0
     {
       _ = context.drawImage!(image, x - radius, y - radius, radius * 2, radius * 2)
+      return
     }
+    context.fillStyle = .string(fallback)
+    _ = context.beginPath!()
+    _ = context.arc!(x, y, radius, 0, Double.pi * 2)
+    _ = context.fill!()
   }
 
   private func drawShockwaves(width: Double, height: Double, minDim: Double) {

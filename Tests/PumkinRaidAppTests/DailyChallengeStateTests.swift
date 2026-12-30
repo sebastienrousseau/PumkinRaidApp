@@ -44,4 +44,17 @@ final class DailyChallengeStateTests: XCTestCase {
     XCTAssertEqual(state.streak, 0)
     XCTAssertEqual(state.bestScore, 0)
   }
+
+  func testSavedValuesOutsideTheLimitsDoNotCrash() throws {
+    let low = Data(#"{"lastCompletedDay":4,"streak":-9223372036854775808,"bestScore":-1}"#.utf8)
+    var state = try JSONDecoder().decode(DailyChallengeState.self, from: low)
+    XCTAssertEqual(state.streak, 0)
+    XCTAssertEqual(state.bestScore, 0)
+    XCTAssertEqual(state.complete(day: 5, score: 10), 35)
+
+    let high = Data(#"{"lastCompletedDay":4,"streak":9223372036854775807,"bestScore":1}"#.utf8)
+    state = try JSONDecoder().decode(DailyChallengeState.self, from: high)
+    XCTAssertEqual(state.complete(day: 5, score: 10), 250)
+    XCTAssertEqual(state.streak, Int.max)
+  }
 }

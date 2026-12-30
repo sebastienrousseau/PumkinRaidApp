@@ -6,26 +6,34 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # New advisories appear without a commit here.
+    - cron: '0 6 * * *'
   workflow_dispatch:
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
   hygiene:
     name: Docs and Hygiene
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: README, link check, versions, dependency gate and image list
+        run: make hygiene
 
-      - name: Check for em dashes in governance docs
-        run: |
-          if grep -n "—" AGENTS.md GOVERNANCE.md SUPPORT.md CITATION.cff docs/VERIFYING.md docs/adr/*.md 2>/dev/null; then
-            echo "em dash found in governance docs"
-            exit 1
-          fi
+      - name: Published images match their sources
+        run: make images
+
+      - name: Security advisory audit of every Package.resolved
+        run: make advisories
+
+      - name: Markdown lint
+        run: make lint-markdown
 
       - name: Validate workflow syntax with actionlint
         run: |
@@ -34,5 +42,4 @@ jobs:
           curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz" -o "$ACTIONLINT_TAR"
           echo "$ACTIONLINT_SHA  $ACTIONLINT_TAR" | sha256sum -c -
           tar -xzf "$ACTIONLINT_TAR" -C /tmp actionlint
-          /tmp/actionlint -color || true
-          rm -f "$ACTIONLINT_TAR"
+          /tmp/actionlint -color

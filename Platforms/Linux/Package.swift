@@ -9,8 +9,8 @@ let package = Package(
     .executable(name: "pumkin-raid", targets: ["PumkinRaidLinux"])
   ],
   dependencies: [
-    .package(url: "https://github.com/sebastienrousseau/SwiftCoreGames.git", from: "0.0.21"),
-    .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", from: "0.0.4"),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCoreGames.git", .upToNextMinor(from: "0.0.23")),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", .upToNextMinor(from: "0.0.5")),
   ],
   targets: [
     .systemLibrary(

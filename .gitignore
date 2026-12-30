@@ -8,3 +8,5 @@ xcuserdata/
 Platforms/Web/dist/
 Platforms/Web/node_modules/
 ._*
+/dist/
+__pycache__/

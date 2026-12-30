@@ -20,6 +20,9 @@ config:
 globs:
   - "**/*.md"
 ignores:
+  # Packages Swift and npm download.
+  - "**/.build/**"
+  - "**/node_modules/**"
   - ".venv/**"
   - "build/**"
   - "site/**"

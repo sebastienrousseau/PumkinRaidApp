@@ -14,7 +14,10 @@ path = [
   "Package.resolved",
   ".swift-version",
   ".github/demo.gif",
-  "file.mp3",
+  "fuzz/corpus/**",
+  "Platforms/*/Package.resolved",
+  "Scripts/dependency-baseline.json",
+  "Scripts/published-images.json",
 ]
 SPDX-FileCopyrightText = "2026 Sebastien Rousseau"
 SPDX-License-Identifier = "Apache-2.0 OR MIT"

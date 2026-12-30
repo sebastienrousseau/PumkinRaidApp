@@ -1,6 +1,6 @@
 {
   "name": "PumkinRaidApp",
-  "image": "swift:6.2-noble",
+  "image": "swift:6.2-noble@sha256:0c3cb5ee1d26d362bed002529027e9eda5389bd67319a2bb0734ede78be6e122",
   "customizations": {
     "vscode": {
       "extensions": [

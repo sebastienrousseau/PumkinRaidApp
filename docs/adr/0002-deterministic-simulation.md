@@ -1,4 +1,7 @@
-# ADR-001: Deterministic Shared Simulation
+<!-- SPDX-FileCopyrightText: 2026 Sebastien Rousseau -->
+<!-- SPDX-License-Identifier: Apache-2.0 OR MIT -->
+
+# ADR 0002: Deterministic Shared Simulation
 
 - Status: Accepted
 - Date: 2026-08-03
@@ -11,7 +14,7 @@ and trustworthy leaderboards impossible to guarantee.
 
 ## Decision
 
-`GameEngineLib` owns the authoritative fixed-timestep simulation. Platform hosts
+`SwiftCoreGames` (then named GameEngineLib) owns the authoritative fixed-timestep simulation. Platform hosts
 translate physical controls into semantic `InputAction` values and render
 `GameState` plus `GameEvent` output. Renderers do not calculate scores, collisions,
 difficulty, or spawn timing.
@@ -28,4 +31,3 @@ state digest provides a platform-independent verification value.
   narrow interfaces.
 - Existing `GameScene` behavior must migrate incrementally to engine events.
 - Visual interpolation remains a renderer responsibility.
-

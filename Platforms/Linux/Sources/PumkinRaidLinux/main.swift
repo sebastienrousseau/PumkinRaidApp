@@ -91,7 +91,7 @@ private final class PumkinRaidLinuxApp {
   private var selectedMode: ArcadeMode = .classic
   private var engine = SliceEngine(seed: 1, mode: .classic)
 
-  // Ghost blade-wielding hero state (purely visual — never causes self-collision deaths).
+  // Ghost blade-wielding hero state (purely visual: never causes self-collision deaths).
   private var ghostPos = Vector2(x: 0.5, y: 0.72)
   private var ghostTarget = Vector2(x: 0.5, y: 0.72)
   private var ghostTilt = 0.0
@@ -178,6 +178,7 @@ private final class PumkinRaidLinuxApp {
   private static func locateResourcesPath() -> String {
     let candidates = [
       "/usr/share/pumkin-raid/Resources",
+      "/usr/local/share/pumkin-raid/Resources",
       "../../Sources/PumkinRaidApp/Resources",
       "Sources/PumkinRaidApp/Resources",
     ]
@@ -3575,7 +3576,7 @@ private final class PumkinRaidLinuxApp {
       } else {
         for dashX in [colScoreX, colSlicedX, colComboX] {
           drawText(
-            "—",
+            "-",
             font: fontSmall,
             x: dashX,
             y: rowTop + rowH / 2,
@@ -3606,7 +3607,7 @@ private final class PumkinRaidLinuxApp {
     drawButton(layout.modes, title: "MAIN MENU", isPrimary: false, renderer: renderer)
   }
 
-  /// Aspect-fill (`cover`) rendering — crops cleanly instead of squishing/stretching.
+  /// Aspect-fill (`cover`) rendering: crops cleanly instead of squishing/stretching.
   private func drawCover(
     _ tex: ManagedTexture,
     into dst: SDL_Rect,
@@ -3630,7 +3631,7 @@ private final class PumkinRaidLinuxApp {
     SDL_RenderCopy(renderer, tex.pointer, &src, &out)
   }
 
-  /// Aspect-fit rendering — preserves exact native sprite proportions.
+  /// Aspect-fit rendering: preserves exact native sprite proportions.
   private func drawFit(
     _ tex: ManagedTexture,
     centerX: Int32,
@@ -3800,4 +3801,12 @@ private final class PumkinRaidLinuxApp {
   }
 }
 
-exit(PumkinRaidLinuxApp().run())
+switch LaunchOptions(arguments: Array(CommandLine.arguments.dropFirst())) {
+case .play:
+  exit(PumkinRaidLinuxApp().run())
+case .answer(let text):
+  print(text)
+case .refuse(let text):
+  FileHandle.standardError.write(Data((text + "\n").utf8))
+  exit(2)
+}

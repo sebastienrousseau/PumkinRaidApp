@@ -9,10 +9,12 @@ on:
   pull_request:
     paths:
       - 'Platforms/Linux/**'
+      - 'Sources/PumkinRaidApp/Resources/**'
+      - 'pkg/**'
+      - 'CHANGELOG.md'
       - '.github/workflows/linux-release.yml'
-  push:
-    tags:
-      - 'v*'
+  # release.yml calls this for a tag and publishes the packages it builds.
+  workflow_call:
   workflow_dispatch:
 
 jobs:
@@ -46,12 +48,15 @@ jobs:
           strip .build/release/pumkin-raid
           ls -lh .build/release/pumkin-raid
           ldd .build/release/pumkin-raid
+          .build/release/pumkin-raid --help > .build/release/pumkin-raid.help
 
       - name: Upload Linux binary artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pumkin-raid-linux-x86_64
-          path: Platforms/Linux/.build/release/pumkin-raid
+          path: |
+            Platforms/Linux/.build/release/pumkin-raid
+            Platforms/Linux/.build/release/pumkin-raid.help
           if-no-files-found: error
 
   package-matrix:
@@ -63,11 +68,11 @@ jobs:
       matrix:
         include:
           - target: deb
-            image: public.ecr.aws/docker/library/ubuntu:24.04
+            image: public.ecr.aws/docker/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
           - target: rpm
-            image: quay.io/fedora/fedora:41
+            image: quay.io/fedora/fedora:44@sha256:b9f0e85b6a0a26f115299c7ec0449552699a759b12d06ae35caf170c0ebdcb31
           - target: arch
-            image: ghcr.io/archlinux/archlinux:base-devel
+            image: ghcr.io/archlinux/archlinux:base-devel@sha256:8963be9f37dbc65f8d97bdcf5e229d3341fb67ab314d269107ed43e26b6f7741
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,70 +88,39 @@ jobs:
       - name: Ensure executable bit
         run: chmod +x Platforms/Linux/.build/release/pumkin-raid
 
-      - name: Resolve package version
-        id: version
-        run: |
-          RAW="${GITHUB_REF_NAME:-0.0.6}"
-          CLEAN="${RAW#v}"
-          if ! echo "$CLEAN" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
-            CLEAN="0.0.6"
-          fi
-          echo "version=$CLEAN" >> "$GITHUB_OUTPUT"
-
-      - name: Build Debian package (.deb)
+      # The same binary has to give the same package.
+      - name: Debian package (built twice, installed, run)
         if: matrix.target == 'deb'
-        working-directory: Platforms/Linux
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends dpkg coreutils
-          ./Scripts/build-deb.sh "${{ steps.version.outputs.version }}" amd64 .build/release/pumkin-raid dist
+          apt-get install -y --no-install-recommends dpkg coreutils python3
+          pkg/deb/build.sh
+          pkg/deb/build.sh Platforms/Linux/.build/release/pumkin-raid /tmp/again
+          cmp dist/*.deb /tmp/again/*.deb
+          apt-get install -y --no-install-recommends ./dist/*.deb
+          test "$(pumkin-raid --version)" = "pumkin-raid $(Scripts/version.sh)"
 
-      - name: Build RPM package (.rpm)
+      - name: RPM package (installed, run)
         if: matrix.target == 'rpm'
-        working-directory: Platforms/Linux
         run: |
-          dnf install -y rpm-build coreutils
-          ./Scripts/build-rpm.sh "${{ steps.version.outputs.version }}" .build/release/pumkin-raid dist
+          dnf install -y rpm-build coreutils python3
+          pkg/rpm/build.sh
+          dnf install -y ./dist/*.rpm
+          test "$(pumkin-raid --version)" = "pumkin-raid $(Scripts/version.sh)"
 
-      - name: Build Arch / CachyOS package (.pkg.tar.zst)
+      - name: Arch package (installed, run)
         if: matrix.target == 'arch'
-        working-directory: Platforms/Linux
         run: |
-          pacman -Sy --noconfirm --needed base-devel zstd coreutils
+          pacman -Syu --noconfirm --needed base-devel zstd coreutils python
           useradd -m builder
-          chown -R builder:builder . ../../Sources
-          su -s /bin/bash builder -c "cd '$PWD' && ./Scripts/build-arch.sh '${{ steps.version.outputs.version }}' .build/release/pumkin-raid dist"
+          chown -R builder:builder .
+          su -s /bin/bash builder -c "cd '$PWD' && pkg/arch/build.sh"
+          pacman -U --noconfirm dist/*.pkg.tar.zst
+          test "$(pumkin-raid --version)" = "pumkin-raid $(Scripts/version.sh)"
 
       - name: Upload package artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pumkin-raid-${{ matrix.target }}
-          path: Platforms/Linux/dist/*
+          name: package-${{ matrix.target }}
+          path: dist/*
           if-no-files-found: error
-
-  publish-linux-release:
-    name: Attach Linux packages to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: package-matrix
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Download all Linux package artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: pumkin-raid-*
-          merge-multiple: true
-          path: dist
-
-      - name: Generate Linux checksums
-        run: |
-          cd dist
-          rm -f pumkin-raid
-          sha256sum *.deb *.rpm *.pkg.tar.zst > LINUX-SHA256SUMS
-          ls -lh
-
-      - name: Upload Linux packages to release
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          files: dist/*

@@ -1,15 +1,6 @@
 {
-  "originHash" : "144fa2b0de93ee3658348623f52e97b1e000019c96bc04f85509093a3bfa63b2",
+  "originHash" : "7cb1c85d44e9e1ca4acc1fe7c5aa7e5b0e92c8ee3c2acb0ed3541dfc2793aca4",
   "pins" : [
-    {
-      "identity" : "gameenginelib",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/sebastienrousseau/GameEngineLib.git",
-      "state" : {
-        "revision" : "895cfb44b9066b2d66f7bc0113f5002e772d55e5",
-        "version" : "0.0.17"
-      }
-    },
     {
       "identity" : "javascriptkit",
       "kind" : "remoteSourceControl",
@@ -26,6 +17,24 @@
       "state" : {
         "revision" : "79e4b74a295b6eb74a8b585e3a39d29e70c1dbd1",
         "version" : "603.0.2"
+      }
+    },
+    {
+      "identity" : "swiftcore",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sebastienrousseau/SwiftCore.git",
+      "state" : {
+        "revision" : "7e8ca0df8e5ccfd98e9b0f68adde41155ce8899a",
+        "version" : "0.0.5"
+      }
+    },
+    {
+      "identity" : "swiftcoregames",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sebastienrousseau/SwiftCoreGames.git",
+      "state" : {
+        "revision" : "3262c81f3e95f52c5143c8ccbd26052b544e3fdf",
+        "version" : "0.0.23"
       }
     }
   ],

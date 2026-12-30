@@ -1,6 +1,6 @@
 # Maintainer: Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 pkgname=pumkin-raid
-pkgver=${PKGVER:-0.0.6}
+pkgver=${PKGVER:?run pkg/arch/build.sh}
 pkgrel=1
 pkgdesc="Fast-paced deterministic arcade slicing game powered by Swift and SDL2"
 arch=('x86_64' 'aarch64')
@@ -12,6 +12,8 @@ package() {
   install -Dm755 "${BINARY_PATH}" "${pkgdir}/usr/bin/pumkin-raid"
   install -Dm644 "${DESKTOP_PATH}" "${pkgdir}/usr/share/applications/pumkin-raid.desktop"
   install -Dm644 "${ICON_PATH}" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/pumkin-raid.png"
+  install -Dm644 "${MAN_PATH}" "${pkgdir}/usr/share/man/man6/pumkin-raid.6"
+  install -Dm644 "${COMPLETION_PATH}" "${pkgdir}/usr/share/bash-completion/completions/pumkin-raid"
   install -d "${pkgdir}/usr/share/pumkin-raid/Resources"
   cp -a "${RESOURCES_PATH}/Images" "${pkgdir}/usr/share/pumkin-raid/Resources/"
   cp -a "${RESOURCES_PATH}/Audio" "${pkgdir}/usr/share/pumkin-raid/Resources/"

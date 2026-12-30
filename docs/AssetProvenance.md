@@ -2,7 +2,7 @@
 
 The runtime artwork and audio are derived from the project owner's licensed source
 archive, `pumpkinraid-v2/Assets`. Those source PSD, AI, PNG, JPG, font, and audio files
-remain outside this private application repository because the editable archive is
+remain outside this repository because the editable archive is
 large and contains unrelated themes.
 
 ## Current exports
@@ -19,15 +19,20 @@ large and contains unrelated themes.
 | `GapstownAHBold.ttf`, `Creepsville.ttf` | Theme 1 640×960 editable archive | Direct owned font masters, registered process-wide for accessible SwiftUI display typography |
 | `background-wide.jpg` | Theme 1 game background | Existing owned wide export copied for browser parity |
 | `phantom.png` | Theme 1 character art | Existing transparent runtime export |
-| `pumpkin1.png`–`pumpkin3.png` | Theme 1 pumpkin animation | Existing transparent animation frames |
+| `pumpkin1.png` to `pumpkin3.png` | Theme 1 pumpkin animation | Existing transparent animation frames |
 | `mysterious_house.mp3` | Original game audio | Existing compressed music master |
 | `slice.wav` | Original game audio | Existing lossless effects master |
+| `ding.wav` | Original game audio | Copy of the app's own effect, for the browser game |
 
 `Configuration/AssetManifest.sha256` pins every newly introduced export. CI runs
 `Scripts/validate-assets.sh` to detect accidental replacement, corruption, or an
 oversized browser payload. When an asset is intentionally re-exported, review the
 visual result, update this table if its transformation changed, and then update its
 recorded digest in the same commit.
+
+The browser game loads its five images from cloudcdn.pro. The files in
+`Platforms/Web/Artwork/` are their sources, and `Scripts/check-images.py` compares
+each published image with its source.
 
 No third-party competitor artwork is included. Competitor screenshots are reference
 material for interaction and quality analysis only.

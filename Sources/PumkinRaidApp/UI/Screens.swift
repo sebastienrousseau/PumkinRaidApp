@@ -196,7 +196,7 @@ struct SettingsView: View {
                   }
                 }
                 if parentalGateUnlocked {
-                  Text("Parent Gate Unlocked — External Store & Links Ready")
+                  Text("Parent Gate Unlocked: External Store & Links Ready")
                     .font(RaidTypography.caption)
                     .foregroundStyle(RaidTheme.amber)
                 } else if showParentalGate {

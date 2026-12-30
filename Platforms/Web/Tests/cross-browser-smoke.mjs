@@ -68,7 +68,12 @@ for (const [name, browserType] of engines) {
     if (!canvasReady) throw new Error(`${name}: Swift did not size the game canvas`);
     const modeCount = await page.locator(".modes button").count();
     if (modeCount !== 5) throw new Error(`${name}: expected five game modes, found ${modeCount}`);
-    await page.waitForFunction(() => document.querySelector("#ghost-sprite").complete);
+    // A failed image is `complete` as well; only a decoded one has a width.
+    await page.waitForFunction(
+      () => [...document.querySelectorAll("img.preload")].every((image) => image.complete && image.naturalWidth > 0),
+      undefined,
+      { timeout: 15_000 }
+    );
 
     await page.locator("#play").click();
     await page.waitForFunction(() => document.querySelector("#menu").classList.contains("hidden"));
@@ -100,6 +105,25 @@ for (const [name, browserType] of engines) {
 
     if (errors.length) throw new Error(`${name}: ${errors.join(" | ")}`);
     console.log(`${name} passed: Wasm load, five modes, assets, keyboard movement, and pointer drag.`);
+
+    // The images come from another host. Without them the game must still run.
+    const offline = await browser.newPage({ viewport: { width: 1_280, height: 800 } });
+    const crashes = [];
+    offline.on("pageerror", (error) => crashes.push(error?.message ?? String(error)));
+    await offline.route("https://cloudcdn.pro/**", (route) => route.abort());
+    await offline.goto(baseURL, { waitUntil: "domcontentloaded" });
+    await offline.waitForFunction(() => document.documentElement.dataset.swiftReady === "true", undefined, { timeout: 30_000 });
+    await offline.locator("#play").click();
+    await offline.waitForFunction(() => document.documentElement.dataset.ghostX !== undefined);
+    await offline.locator("#game").focus();
+    const offlineX = Number(await offline.locator("html").getAttribute("data-ghost-x"));
+    await offline.keyboard.down("ArrowRight");
+    const movesOffline = await ghostMovesRightOf(offline, offlineX);
+    await offline.keyboard.up("ArrowRight");
+    if (!movesOffline || crashes.length) {
+      throw new Error(`${name}: the game stops without its images: ${crashes.join(" | ")}`);
+    }
+    console.log(`${name} passed: runs without the image host.`);
   } finally {
     await browser.close();
   }
