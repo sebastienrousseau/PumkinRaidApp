@@ -7,6 +7,8 @@ but never tagged.
 
 - **A damaged save no longer crashes the game.** Daily progress with an
   impossible streak stopped the game when the next daily raid was finished.
+- **A challenge code made of nested brackets no longer crashes the game.** The
+  fuzzer found it. Saved files are read the same careful way.
 - **A native Linux game**, with deb, rpm and Arch packages, a man page and
   Bash completion.
 - **Three worlds.** Pumkin Raid, Snowman Dodge and Ugly Duckling, each with its

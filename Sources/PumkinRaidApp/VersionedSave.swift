@@ -18,13 +18,12 @@ struct VersionedSave<Payload: Codable>: Codable {
   }
 
   static func decode(_ data: Data) -> Payload? {
-    let decoder = JSONDecoder()
-    if let save = try? decoder.decode(Self.self, from: data),
+    if let save = BoundedJSON.decode(Self.self, from: data),
       save.schemaVersion == currentSchemaVersion
     {
       return save.payload
     }
     // Migration path for the unversioned JSON written by releases before v2.
-    return try? decoder.decode(Payload.self, from: data)
+    return BoundedJSON.decode(Payload.self, from: data)
   }
 }

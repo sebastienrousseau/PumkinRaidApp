@@ -29,7 +29,7 @@ struct RaidChallenge: Equatable, Codable {
       .replacingOccurrences(of: "_", with: "/")
     base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
     guard let data = Data(base64Encoded: base64) else { return nil }
-    return try? JSONDecoder().decode(RaidChallenge.self, from: data)
+    return BoundedJSON.decode(RaidChallenge.self, from: data)
   }
 
   var shareText: String {

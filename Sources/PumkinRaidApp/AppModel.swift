@@ -91,7 +91,7 @@ final class AppModel: ObservableObject {
       leaderboardStore = decoded
       leaderboard = decoded.leaderboard(for: .classicRaid)
     } else if let data = defaults.data(forKey: Self.leaderboardKey),
-      let decoded = try? JSONDecoder().decode(Leaderboard.self, from: data)
+      let decoded = BoundedJSON.decode(Leaderboard.self, from: data)
     {
       leaderboard = decoded
       leaderboardStore = LocalLeaderboardStore()

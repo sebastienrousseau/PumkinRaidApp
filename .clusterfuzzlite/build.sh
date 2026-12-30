@@ -14,6 +14,6 @@ cd "$SRC/PumkinRaidApp"
 swiftc -O -parse-as-library -sanitize=fuzzer,address -static-stdlib \
   -I "$SRC/libraries" -L "$SRC/libraries" -lSwiftCoreGames -lSwiftCore \
   Sources/PumkinRaidApp/DailyChallengeState.swift Sources/PumkinRaidApp/RaidChallenge.swift \
-  Sources/PumkinRaidApp/VersionedSave.swift fuzz/fuzz_target.swift \
+  Sources/PumkinRaidApp/BoundedJSON.swift Sources/PumkinRaidApp/VersionedSave.swift fuzz/fuzz_target.swift \
   -o "$OUT/fuzz_target"
 zip -q -j "$OUT/fuzz_target_seed_corpus.zip" fuzz/corpus/*

@@ -137,7 +137,7 @@ private final class PumkinRaidLinuxApp {
 
   private static func loadLeaderboard() -> LeaderboardStore {
     guard let data = try? Data(contentsOf: scoresFileURL()),
-      let decoded = try? JSONDecoder().decode(LeaderboardStore.self, from: data)
+      let decoded = BoundedJSON.decode(LeaderboardStore.self, from: data)
     else {
       return LeaderboardStore()
     }
@@ -3801,7 +3801,7 @@ private final class PumkinRaidLinuxApp {
   }
 }
 
-switch LaunchOptions(arguments: Array(CommandLine.arguments.dropFirst())) {
+switch LaunchOptions(arguments: LaunchOptions.commandLine()) {
 case .play:
   exit(PumkinRaidLinuxApp().run())
 case .answer(let text):

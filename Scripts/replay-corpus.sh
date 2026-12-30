@@ -23,6 +23,6 @@ library SwiftCore
 library SwiftCoreGames
 swiftc -O -sanitize=address -I "$work" \
   Sources/PumkinRaidApp/DailyChallengeState.swift Sources/PumkinRaidApp/RaidChallenge.swift \
-  Sources/PumkinRaidApp/VersionedSave.swift fuzz/fuzz_target.swift fuzz/main.swift \
+  Sources/PumkinRaidApp/BoundedJSON.swift Sources/PumkinRaidApp/VersionedSave.swift fuzz/fuzz_target.swift fuzz/main.swift \
   "$work/libSwiftCoreGamesStatic.a" "$work/libSwiftCoreStatic.a" -o "$work/replay"
 "$work/replay" fuzz/corpus/*

@@ -43,7 +43,7 @@ struct RemoteTuningConfig: Codable, Equatable, Sendable {
 
   /// Decodes remote JSON data and always falls back to `.default` on invalid input.
   static func decodeOrDefault(from data: Data) -> RemoteTuningConfig {
-    guard let decoded = try? JSONDecoder().decode(RemoteTuningConfig.self, from: data) else {
+    guard let decoded = BoundedJSON.decode(RemoteTuningConfig.self, from: data) else {
       return .default
     }
     return decoded.clamped()
