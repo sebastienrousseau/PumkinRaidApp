@@ -16,7 +16,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/sebastienrousseau/SwiftCoreGames.git", .upToNextMinor(from: "0.0.23")),
     .package(url: "https://github.com/sebastienrousseau/SwiftCoreWave.git", .upToNextMinor(from: "0.0.8")),
-    .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", .upToNextMinor(from: "0.0.5")),
+    .package(url: "https://github.com/sebastienrousseau/SwiftCore.git", .upToNextMinor(from: "0.2.0")),
   ],
   targets: [
     .executableTarget(
