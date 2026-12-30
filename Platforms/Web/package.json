@@ -7,8 +7,7 @@
     "test:browsers": "node Tests/cross-browser-smoke.mjs"
   },
   "dependencies": {
-    "@bjorn3/browser_wasi_shim": "0.3.0",
-    "pumkin-raid-wasm": "file:.build/plugins/PackageToJS/outputs/Package"
+    "@bjorn3/browser_wasi_shim": "0.3.0"
   },
   "overrides": {
     "esbuild": "0.28.1",

@@ -38,7 +38,7 @@
     <audio id="slice-sound" src="/assets/slice.wav" preload="auto"></audio>
   </main>
   <script type="module">
-    import { init } from "pumkin-raid-wasm";
+    import { init } from "../.build/plugins/PackageToJS/outputs/Package/index.js";
     try {
       await init();
       document.documentElement.dataset.swiftReady = "true";
