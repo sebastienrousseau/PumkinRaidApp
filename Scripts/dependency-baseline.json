@@ -21,7 +21,6 @@
     "swift"
   ],
   "npm": [
-    ".build/plugins/PackageToJS/outputs/Package",
     "@bjorn3/browser_wasi_shim",
     "@esbuild/aix-ppc64",
     "@esbuild/android-arm",
@@ -85,7 +84,6 @@
     "playwright",
     "playwright-core",
     "postcss",
-    "pumkin-raid-wasm",
     "rollup",
     "source-map-js",
     "tinyglobby",
