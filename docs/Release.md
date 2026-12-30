@@ -8,6 +8,7 @@
 - Deterministic, replay, fairness, persistence, resource, layout, and soak tests.
 - Optimized Wasm/Vite build with Chromium, Firefox, and WebKit interaction tests.
 - Pure-Swift source enforcement.
+- Linux packages built, installed and run; signed tag, bill of materials and provenance.
 
 ## App Store Connect setup
 

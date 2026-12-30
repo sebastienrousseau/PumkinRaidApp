@@ -55,4 +55,3 @@ documentation and public engine types. Later phases additionally require:
 
 External playtest gates cannot be self-certified by repository automation. They
 remain release blockers until recorded test evidence is attached to a milestone.
-

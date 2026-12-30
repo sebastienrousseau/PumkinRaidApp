@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# swift.yml builds and tests the Apple and browser games. This adds what they
+# do not cover. Every step is a Makefile target or a script in Scripts/.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux game (Swift ${{ matrix.toolchain }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: "6.2"
+            image: swift:6.2-noble@sha256:0c3cb5ee1d26d362bed002529027e9eda5389bd67319a2bb0734ede78be6e122
+          - toolchain: "6.4"
+            image: swift:6.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: SDL2 headers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev pkg-config make python3
+      - name: Build
+        run: swift build --package-path Platforms/Linux
+      - name: Run it, and generate the man page
+        run: |
+          test "$(Platforms/Linux/.build/debug/pumkin-raid --version)" = "pumkin-raid $(Scripts/version.sh)"
+          Platforms/Linux/.build/debug/pumkin-raid --help > /tmp/pumkin-raid.help
+          python3 pkg/man.py /tmp/pumkin-raid.help /tmp
+      - name: Fuzz corpus replay
+        run: make fuzz-replay
+
+  contract:
+    name: Install, fuzz corpus and reproducible archive
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Swift format lint
+        run: make lint
+      - name: README install snippet
+        run: make install-check
+      - name: Fuzz corpus replay
+        run: make fuzz-replay
+      - name: Reproducible release archive
+        run: make reproducible
+
+  devcontainer:
+    name: Development container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the devcontainer and work in it
+        run: Scripts/check-devcontainer.sh

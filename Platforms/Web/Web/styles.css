@@ -27,7 +27,7 @@ html, body {
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
-  background: #071021 url("assets/background-wide.jpg") center / cover no-repeat;
+  background: #071021 url("https://cloudcdn.pro/pumkinraidapp/v1/images/background-wide-0.0.9.jpg") center / cover no-repeat;
 }
 
 canvas {
@@ -90,7 +90,9 @@ canvas {
   z-index: 3;
   inset: 0;
   display: grid;
-  place-content: center;
+  /* A short screen scrolls instead of cutting the menu off at both ends. */
+  place-content: safe center;
+  overflow-y: auto;
   justify-items: center;
   gap: 20px;
   padding: clamp(20px, 4vw, 48px);
@@ -203,6 +205,17 @@ button:focus-visible {
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.18em;
+}
+
+.links a {
+  display: inline-block;
+  padding: 6px 2px;
+  color: var(--moon);
+}
+
+.links a:focus-visible {
+  outline: 3px solid var(--moon);
+  outline-offset: 3px;
 }
 
 .preload {

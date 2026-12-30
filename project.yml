@@ -16,13 +16,13 @@ settings:
 packages:
   SwiftCoreGames:
     url: https://github.com/sebastienrousseau/SwiftCoreGames.git
-    from: 0.0.21
+    minorVersion: 0.0.23
   SwiftCoreWave:
     url: https://github.com/sebastienrousseau/SwiftCoreWave.git
-    from: 0.0.8
+    minorVersion: 0.0.8
   SwiftCore:
     url: https://github.com/sebastienrousseau/SwiftCore.git
-    from: 0.0.4
+    minorVersion: 0.0.5
 targetTemplates:
   PumkinRaidApplication:
     type: application

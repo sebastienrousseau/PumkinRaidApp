@@ -12,6 +12,19 @@ final class RaidChallengeTests: XCTestCase {
     XCTAssertTrue(challenge.shareText.contains(challenge.code))
   }
 
+  /// Found by the fuzzer: this code stopped the whole game.
+  func testACodeOfNestedBracketsIsRefused() {
+    XCTAssertNil(RaidChallenge.decode(Data(repeating: 0x5B, count: 513).base64EncodedString()))
+  }
+
+  func testBracketsInsideAStringAreNotNesting() {
+    let words = String(repeating: "[", count: 600) + "\\\""
+    let text = Data(#"{"a": "\#(words)"}"#.utf8)
+    XCTAssertTrue(BoundedJSON.nestingFits(text))
+    XCTAssertFalse(BoundedJSON.nestingFits(Data(repeating: 0x7B, count: 33)))
+    XCTAssertTrue(BoundedJSON.nestingFits(Data(repeating: 0x7B, count: 32)))
+  }
+
   func testChallengeRejectsInvalidCodesAndSanitizesScore() {
     XCTAssertNil(RaidChallenge.decode("not a challenge"))
     XCTAssertNil(RaidChallenge.decode("e30"))

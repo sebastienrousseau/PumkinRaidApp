@@ -1,0 +1,9 @@
+{
+  "https://cloudcdn.pro/pumkinraidapp/v1/images/background-wide-0.0.9.jpg": "Platforms/Web/Artwork/background-wide.jpg",
+  "https://cloudcdn.pro/pumkinraidapp/v1/images/phantom-0.0.9.png": "Platforms/Web/Artwork/phantom.png",
+  "https://cloudcdn.pro/pumkinraidapp/v1/images/pumpkin1-0.0.9.png": "Platforms/Web/Artwork/pumpkin1.png",
+  "https://cloudcdn.pro/pumkinraidapp/v1/images/pumpkin2-0.0.9.png": "Platforms/Web/Artwork/pumpkin2.png",
+  "https://cloudcdn.pro/pumkinraidapp/v1/images/pumpkin3-0.0.9.png": "Platforms/Web/Artwork/pumpkin3.png",
+  "https://cloudcdn.pro/pumkinraidapp/v1/logos/pumkinraidapp.svg": "docs/assets/logo.svg",
+  "https://cloudcdn.pro/pumkinraidapp/v1/images/demo-0.0.9.gif": ".github/demo.gif"
+}

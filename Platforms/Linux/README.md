@@ -1,7 +1,7 @@
 # PumkinRaid for Linux (Native Swift + SDL2)
 
-Native Linux frontend sharing the exact deterministic `GameEngineLib` + `SwiftCore`
-simulation with Apple and Web releases. Zero third-party Swift Package dependencies —
+Native Linux frontend sharing the exact deterministic `SwiftCoreGames` + `SwiftCore`
+simulation with Apple and Web releases. Zero third-party Swift Package dependencies:
 links directly against system `SDL2` via a minimal local `CSDL2` module map.
 
 ## Controls
@@ -30,8 +30,6 @@ swift build -c release --static-swift-stdlib
 
 ## Packaging
 
-- **Debian (`.deb`):** `./Scripts/build-deb.sh <version> amd64 .build/release/pumkin-raid dist`
-- **Fedora / RPM (`.rpm`):** `./Scripts/build-rpm.sh <version> .build/release/pumkin-raid dist`
-- **Arch / CachyOS (`.pkg.tar.zst`):** `./Scripts/build-arch.sh <version> .build/release/pumkin-raid dist`
-
-All three packages are also built automatically by `.github/workflows/linux-release.yml`.
+`pkg/` holds the deb, rpm and Arch packages; [its README](../../pkg/README.md)
+says how to build them and what CI checks. `make install` from the repository
+root installs under `/usr/local`, with the man page and Bash completion.

@@ -5,16 +5,16 @@ import Foundation
 import SwiftCoreGames
 
 /// Ethical cosmetic & theme bundle catalog for StoreKit 2 and milestone unlocks.
-public struct CryptThemeProduct: Identifiable, Equatable, Sendable {
-  public let id: String
-  public let theme: StageTheme?
-  public let title: String
-  public let subtitle: String
-  public let priceUSD: String
-  public let unlockSlicesMilestone: Int?
-  public let removesInterstitials: Bool
+struct CryptThemeProduct: Identifiable, Equatable, Sendable {
+  let id: String
+  let theme: StageTheme?
+  let title: String
+  let subtitle: String
+  let priceUSD: String
+  let unlockSlicesMilestone: Int?
+  let removesInterstitials: Bool
 
-  public static let catalog: [CryptThemeProduct] = [
+  static let catalog: [CryptThemeProduct] = [
     CryptThemeProduct(
       id: "com.sebastienrousseau.pumkinraid.theme.graveyard",
       theme: .graveyardMoon,

@@ -13,5 +13,7 @@ authors:
 repository-code: https://github.com/sebastienrousseau/PumkinRaidApp
 url: https://github.com/sebastienrousseau/PumkinRaidApp
 abstract: >-
-  Swift game application built on GameEngineLib.
+  Swift game application built on SwiftCoreGames.
 license: Apache-2.0 OR MIT
+version: 0.0.9
+date-released: "2026-12-30"
