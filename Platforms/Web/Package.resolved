@@ -1,5 +1,5 @@
 {
-  "originHash" : "7cb1c85d44e9e1ca4acc1fe7c5aa7e5b0e92c8ee3c2acb0ed3541dfc2793aca4",
+  "originHash" : "bc7e0c78704fd6be40e9dcfb0fd002a438f9aa828264c3c979207eae2acd8188",
   "pins" : [
     {
       "identity" : "javascriptkit",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sebastienrousseau/SwiftCore.git",
       "state" : {
-        "revision" : "7e8ca0df8e5ccfd98e9b0f68adde41155ce8899a",
-        "version" : "0.0.5"
+        "revision" : "dbc60d27ee733840338cb05b320ad52bcb5ba401",
+        "version" : "0.2.0"
       }
     },
     {
